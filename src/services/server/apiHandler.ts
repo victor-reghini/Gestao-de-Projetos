@@ -708,8 +708,10 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
         if (!subResource && httpMethod === 'GET') {
           const proj = (await fetchCloudSqlProjectByIdOrSlug(slugOrId)) || defaultFallbackProjects.find(p => p.slug === slugOrId || p.id === slugOrId);
           if (proj) {
+            // A ficha técnica (hospedagem e custos) é de uso interno e nunca sai na API pública.
+            const { techProfile: _internalTechProfile, ...projWithoutProfile } = proj as Project;
             const publicProj = {
-              ...proj,
+              ...projWithoutProfile,
               links: (proj.links || []).filter((l: any) => !l.isPrivate)
             };
             return {

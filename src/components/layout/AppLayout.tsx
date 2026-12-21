@@ -16,7 +16,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
-  Download
+  Download,
+  Boxes,
+  ListChecks
 } from 'lucide-react';
 import { NewProjectModal } from '@/pages/projects/NewProjectModal';
 import { IdeaModal } from '@/pages/ideas/IdeaModal';
@@ -56,6 +58,8 @@ export const AppLayout: React.FC = () => {
 
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/portfolio', label: 'Central de Projetos', icon: Boxes },
+    { to: '/atividades', label: 'Central de Atividades', icon: ListChecks },
     { to: '/projects', label: 'Projetos', icon: FolderKanban },
     { to: '/ideas', label: 'Ideias & Backlog', icon: Lightbulb },
     { to: '/docs/api', label: 'API Pública REST', icon: Code2 },

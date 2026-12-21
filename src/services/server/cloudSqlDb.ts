@@ -159,9 +159,21 @@ function mapProjectRow(row: any): Project {
     technologies: Array.isArray(row.technologies) ? row.technologies : [],
     links: Array.isArray(parsedLinks) ? parsedLinks : [],
     readme: row.readme || undefined,
+    repository: parseJsonColumn(row.repository),
+    techProfile: parseJsonColumn(row.tech_profile),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString()
   };
+}
+
+function parseJsonColumn<T>(value: unknown): T | undefined {
+  if (!value) return undefined;
+  if (typeof value === 'object') return value as T;
+  try {
+    return JSON.parse(String(value)) as T;
+  } catch {
+    return undefined;
+  }
 }
 
 function mapColumnRow(row: any): ProjectColumn {
@@ -643,6 +655,68 @@ export async function persistUser(user: { id: string; name: string; email: strin
   }
 }
 
+let projectProfileColumnsReady: boolean | null = null;
+
+/** Garante as colunas `repository` e `tech_profile`; devolve false se o banco não permitir alterar o schema. */
+async function ensureProjectProfileColumns(q: { query: (text: string) => Promise<unknown> }): Promise<boolean> {
+  if (projectProfileColumnsReady !== null) return projectProfileColumnsReady;
+  try {
+    await q.query(`
+      ALTER TABLE "public"."project" ADD COLUMN IF NOT EXISTS repository TEXT;
+      ALTER TABLE "public"."project" ADD COLUMN IF NOT EXISTS tech_profile TEXT;
+    `);
+    projectProfileColumnsReady = true;
+  } catch {
+    // Sem permissão de DDL: continua gravando apenas as colunas legadas.
+    projectProfileColumnsReady = false;
+  }
+  return projectProfileColumnsReady;
+}
+
+/** Upsert único de projeto, usado pela gravação individual e pela sincronização em lote. */
+async function upsertProject(q: { query: (text: string, params?: unknown[]) => Promise<unknown> }, project: Project): Promise<void> {
+  const withProfile = await ensureProjectProfileColumns(q);
+  const base = [
+    project.id,
+    project.ownerId || 'demo-user-123',
+    project.name,
+    project.slug,
+    project.shortDescription || null,
+    project.description,
+    project.visibility || 'PUBLIC',
+    project.status || 'EM_ANDAMENTO',
+    project.technologies || [],
+    JSON.stringify(project.links || []),
+    project.readme || null,
+    project.createdAt || new Date().toISOString(),
+    project.updatedAt || new Date().toISOString()
+  ];
+  const profileCols = withProfile ? ', repository, tech_profile' : '';
+  const profilePlaceholders = withProfile ? ', $14, $15' : '';
+  const profileUpdate = withProfile ? ',\n         repository = EXCLUDED.repository,\n         tech_profile = EXCLUDED.tech_profile' : '';
+  const params = withProfile
+    ? [...base, project.repository ? JSON.stringify(project.repository) : null, project.techProfile ? JSON.stringify(project.techProfile) : null]
+    : base;
+
+  await q.query(
+    `INSERT INTO "public"."project"
+     (id, owner_id, name, slug, short_description, description, visibility, status, technologies, links, readme, created_at, updated_at${profileCols})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13${profilePlaceholders})
+     ON CONFLICT (id) DO UPDATE SET
+       name = EXCLUDED.name,
+       slug = EXCLUDED.slug,
+       short_description = EXCLUDED.short_description,
+       description = EXCLUDED.description,
+       visibility = EXCLUDED.visibility,
+       status = EXCLUDED.status,
+       technologies = EXCLUDED.technologies,
+       links = EXCLUDED.links,
+       readme = EXCLUDED.readme${profileUpdate},
+       updated_at = NOW()`,
+    params
+  );
+}
+
 export async function persistProject(project: Project, requestingUserId?: string): Promise<void> {
   inMemoryProjects.set(project.id, project);
   if (project.slug) inMemoryProjects.set(project.slug, project);
@@ -664,37 +738,7 @@ export async function persistProject(project: Project, requestingUserId?: string
       email: 'contato@victorreghini.com.br'
     });
 
-    await p.query(
-      `INSERT INTO "public"."project" 
-       (id, owner_id, name, slug, short_description, description, visibility, status, technologies, links, readme, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-       ON CONFLICT (id) DO UPDATE SET
-         name = EXCLUDED.name,
-         slug = EXCLUDED.slug,
-         short_description = EXCLUDED.short_description,
-         description = EXCLUDED.description,
-         visibility = EXCLUDED.visibility,
-         status = EXCLUDED.status,
-         technologies = EXCLUDED.technologies,
-         links = EXCLUDED.links,
-         readme = EXCLUDED.readme,
-         updated_at = NOW()`,
-      [
-        project.id,
-        project.ownerId || 'demo-user-123',
-        project.name,
-        project.slug,
-        project.shortDescription || null,
-        project.description,
-        project.visibility || 'PUBLIC',
-        project.status || 'EM_ANDAMENTO',
-        project.technologies || [],
-        JSON.stringify(project.links || []),
-        project.readme || null,
-        project.createdAt || new Date().toISOString(),
-        project.updatedAt || new Date().toISOString()
-      ]
-    );
+    await upsertProject(p, project);
   } catch (err) {
     console.warn('[CloudSQL] persistProject error:', err);
     throw err;
@@ -1260,6 +1304,9 @@ export async function syncAllToCloudSql(data: {
     throw new Error('NeonDB não configurado. Defina DATABASE_URL no arquivo .env.');
   }
 
+  // DDL fora da transação: um ALTER que falhe dentro do BEGIN abortaria todo o lote.
+  await ensureProjectProfileColumns(p);
+
   const client = await p.connect();
   try {
     await client.query('BEGIN');
@@ -1273,37 +1320,7 @@ export async function syncAllToCloudSql(data: {
         [proj.ownerId || 'demo-user-123', proj.ownerName || 'Victor Reghini', 'contato@victorreghini.com.br']
       );
 
-      await client.query(
-        `INSERT INTO "public"."project" 
-         (id, owner_id, name, slug, short_description, description, visibility, status, technologies, links, readme, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-         ON CONFLICT (id) DO UPDATE SET
-           name = EXCLUDED.name,
-           slug = EXCLUDED.slug,
-           short_description = EXCLUDED.short_description,
-           description = EXCLUDED.description,
-           visibility = EXCLUDED.visibility,
-           status = EXCLUDED.status,
-           technologies = EXCLUDED.technologies,
-           links = EXCLUDED.links,
-           readme = EXCLUDED.readme,
-           updated_at = NOW()`,
-        [
-          proj.id,
-          proj.ownerId || 'demo-user-123',
-          proj.name,
-          proj.slug,
-          proj.shortDescription || null,
-          proj.description,
-          proj.visibility || 'PUBLIC',
-          proj.status || 'EM_ANDAMENTO',
-          proj.technologies || [],
-          JSON.stringify(proj.links || []),
-          proj.readme || null,
-          proj.createdAt || new Date().toISOString(),
-          proj.updatedAt || new Date().toISOString()
-        ]
-      );
+      await upsertProject(client, proj);
     }
 
     // 2. Columns (deduplicate by project_id + key/name and remap any duplicate column IDs for tasks)

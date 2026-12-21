@@ -61,6 +61,49 @@ export interface ProjectLink {
   isPrivate?: boolean;
 }
 
+export type ProjectCategory = 'PRODUTO' | 'FERRAMENTA' | 'ESTUDO' | 'PERFIL';
+
+export type InfraCategory =
+  | 'HOSPEDAGEM'
+  | 'BANCO_DE_DADOS'
+  | 'AUTENTICACAO'
+  | 'ARMAZENAMENTO'
+  | 'PAGAMENTOS'
+  | 'IA_API'
+  | 'DOMINIO'
+  | 'CI_CD'
+  | 'MONITORAMENTO'
+  | 'OUTRO';
+
+/** Grau de certeza do custo informado: CONFIRMADO (fatura/plano visto), ESTIMADO (plano presumido) ou DESCONHECIDO. */
+export type CostConfidence = 'CONFIRMADO' | 'ESTIMADO' | 'DESCONHECIDO';
+
+export interface InfraItem {
+  id: string;
+  name: string;
+  category: InfraCategory;
+  plan?: string;
+  /** Custo mensal em reais (BRL). Custos anuais devem ser divididos por 12. */
+  monthlyCost: number;
+  confidence: CostConfidence;
+  url?: string;
+  notes?: string;
+}
+
+/** Ficha técnica do projeto: onde roda, quanto custa e com o que foi feito. Nunca guardar segredos aqui. */
+export interface TechProfile {
+  category: ProjectCategory;
+  productionUrl?: string;
+  hostingSummary?: string;
+  infra: InfraItem[];
+  /** Serviços e ferramentas (Stripe, GitHub Actions, Docker...). Linguagens/frameworks ficam em `technologies`. */
+  tools: string[];
+  /** Apenas NOMES de variáveis de ambiente exigidas, nunca valores. */
+  envVars?: string[];
+  notes?: string;
+  reviewedAt: string;
+}
+
 export interface Project {
   id: string;
   ownerId: string;
@@ -75,6 +118,7 @@ export interface Project {
   links: ProjectLink[];
   repository?: Repository;
   readme?: string;
+  techProfile?: TechProfile;
   members?: ProjectMember[];
   createdAt: string;
   updatedAt: string;
@@ -201,4 +245,37 @@ export interface ApiResponse<T> {
     total: number;
     totalPages: number;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Catálogo de projetos (importação para o Gestor)
+// ---------------------------------------------------------------------------
+
+export interface CatalogCommit {
+  sha: string;
+  date: string;
+  message: string;
+}
+
+export interface CatalogTask {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  /** Situação encontrada na validação contra o código. */
+  evidence: string;
+}
+
+export interface CatalogEntry {
+  repo: string;
+  name: string;
+  slug: string;
+  status: ProjectStatus;
+  shortDescription: string;
+  description: string;
+  technologies: string[];
+  techProfile: TechProfile;
+  repository: Repository;
+  links: ProjectLink[];
+  activity: { lastCommitAt: string; commits30d: number; recent: CatalogCommit[] };
+  tasks: CatalogTask[];
 }
