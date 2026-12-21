@@ -292,6 +292,13 @@ erDiagram
 - Listagem dos projetos recentes com barra de progresso de atividades por coluna.
 - Acesso rápido para criação de projetos e anotação de ideias.
 
+### 1.1 🧭 Central de Projetos (`/portfolio`) e Central de Atividades (`/atividades`)
+- **Central de Projetos:** todos os projetos numa tabela com status, última alteração (Gestor ou último commit do GitHub), pendências (atividades, bugs e sugestões em aberto), progresso, hospedagem e custo mensal. Abas de **Infraestrutura & custos** (por serviço, com totais) e **Tecnologias** (quais projetos usam cada uma).
+- **Central de Atividades:** as atividades de todos os projetos em uma lista (filtros por projeto, situação e prioridade; agrupar por projeto/prioridade/etapa), com conclusão, troca de etapa, edição e criação sem sair da tela; abas de **Bugs & sugestões** e **Últimas alterações**.
+- **Aba "Infra & Tecnologia"** em cada projeto (`/projects/:id?tab=tech`): categoria, URL de produção, onde está hospedado, itens de infraestrutura com custo mensal e certeza (**Confirmado / Estimado / A confirmar**), ferramentas e **nomes** das variáveis de ambiente (nunca valores). A ficha é interna e nunca sai na API pública.
+- **Importar do GitHub:** o catálogo `src/data/projectCatalog.ts` (levantamento dos repositórios em 21/12/2026) cadastra os projetos que faltam (como **privados**), completa só os campos vazios dos existentes e cria as atividades validadas no código. É idempotente: rodar de novo não duplica nada.
+- Persistência: colunas `repository` e `tech_profile` na tabela `project` (criadas automaticamente na primeira gravação, ou via `scripts/neon_schema.sql`).
+
 ### 2. 🗂️ Módulo de Projetos
 - CRUD completo de projetos com slug URL amigável (`/projects/:id` e `/p/:slug`).
 - Filtros dinâmicos por visibilidade (**Público**, **Privado**, **Compartilhado**), status (**Em Andamento**, **Planejamento**, **Pausado**, **Concluído**, **Arquivado**) e tecnologias.

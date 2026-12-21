@@ -17,6 +17,8 @@ import { ProfilePage } from '@/pages/auth/ProfilePage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { ProjectsListPage } from '@/pages/projects/ProjectsListPage';
 import { ProjectDetailPage } from '@/pages/projects/ProjectDetailPage';
+import { PortfolioPage } from '@/pages/portfolio/PortfolioPage';
+import { ActivitiesPage } from '@/pages/activities/ActivitiesPage';
 import { IdeasPage } from '@/pages/ideas/IdeasPage';
 import { SuperUserPage } from '@/pages/admin/SuperUserPage';
 
@@ -69,6 +71,8 @@ export const App: React.FC = () => {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsListPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/portfolio" element={<PortfolioPage />} />
+            <Route path="/atividades" element={<ActivitiesPage />} />
             <Route path="/ideas" element={<IdeasPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/admin/configuracoes" element={<SuperUserPage />} />

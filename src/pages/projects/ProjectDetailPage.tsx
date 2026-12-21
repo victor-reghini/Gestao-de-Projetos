@@ -26,7 +26,8 @@ import {
   ChevronRight,
   ArrowLeft,
   Copy,
-  Check
+  Check,
+  Cpu
 } from 'lucide-react';
 
 import { KanbanBoard } from '@/components/kanban/KanbanBoard';
@@ -35,9 +36,10 @@ import { MermaidDiagramViewer } from '@/components/docs/MermaidDiagramViewer';
 import { SuggestionsTab } from '@/components/feedback/SuggestionsTab';
 import { BugsTab } from '@/components/feedback/BugsTab';
 import { MembersAndSettingsTab } from '@/components/project/MembersAndSettingsTab';
+import { TechProfileTab } from '@/components/project/TechProfileTab';
 import { ProjectColumnProgressBar } from '@/components/project/ProjectColumnProgressBar';
 
-const VALID_TABS = ['overview', 'kanban', 'docs', 'diagrams', 'suggestions', 'bugs', 'settings'] as const;
+const VALID_TABS = ['overview', 'kanban', 'docs', 'diagrams', 'suggestions', 'bugs', 'tech', 'settings'] as const;
 type TabType = typeof VALID_TABS[number];
 
 export const ProjectDetailPage: React.FC = () => {
@@ -190,6 +192,7 @@ export const ProjectDetailPage: React.FC = () => {
     { id: 'diagrams', label: 'Diagramas', icon: Network, count: documents.filter(d => (d.type || '').toLowerCase() === 'mermaid' || (d.type || '').toLowerCase() === 'diagram').length },
     { id: 'suggestions', label: 'Sugestões', icon: MessageSquarePlus, count: suggestions.filter(s => s.status === 'ABERTO' || s.status === 'EM_ANALISE').length },
     { id: 'bugs', label: 'Bugs & Falhas', icon: Bug, count: bugs.filter(b => b.status === 'ABERTO' || b.status === 'EM_ANALISE').length },
+    { id: 'tech', label: 'Infra & Tecnologia', icon: Cpu, count: undefined },
     ...(canEdit ? [{ id: 'settings', label: 'Membros & Configurações', icon: Settings, count: undefined }] : [])
   ];
 
@@ -436,6 +439,14 @@ export const ProjectDetailPage: React.FC = () => {
             bugs={bugs}
             onRefresh={() => loadProjectData(true)}
             isReadOnly={!canEdit}
+          />
+        )}
+
+        {activeTab === 'tech' && (
+          <TechProfileTab
+            project={project}
+            canEdit={canEdit}
+            onSaved={(updated) => setProject(updated)}
           />
         )}
 

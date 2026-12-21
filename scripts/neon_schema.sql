@@ -44,8 +44,14 @@ CREATE TABLE IF NOT EXISTS "public"."project" (
   "technologies" text[],
   "updated_at" timestamp with time zone,
   "visibility" text DEFAULT 'PUBLIC'::text NOT NULL,
+  "repository" text,
+  "tech_profile" text,
   CONSTRAINT "project_pkey" PRIMARY KEY (id)
 );
+
+-- Bancos criados antes da ficha técnica: o servidor também aplica estes ALTERs automaticamente.
+ALTER TABLE "public"."project" ADD COLUMN IF NOT EXISTS repository TEXT;
+ALTER TABLE "public"."project" ADD COLUMN IF NOT EXISTS tech_profile TEXT;
 
 CREATE TABLE IF NOT EXISTS "public"."bug_report" (
   "id" text DEFAULT gen_random_uuid() NOT NULL,
