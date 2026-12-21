@@ -1953,17 +1953,18 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     "repo": "imposto",
     "name": "Imposto",
     "slug": "imposto",
-    "status": "PLANEJAMENTO",
-    "shortDescription": "Descrição e evolução dos impostos no Brasil.",
-    "description": "Esqueleto Vite + React + TypeScript criado em novembro; README com uma linha de descrição.",
+    "status": "EM_ANDAMENTO",
+    "shortDescription": "Transparência fiscal: simulador de carga tributária e evolução dos impostos no Brasil.",
+    "description": "App Vite + React + TypeScript com motor de cálculo tributário (parâmetros de 2015 a 2026), simulações e testes automatizados. O README ainda descreve só o esqueleto inicial.",
     "technologies": [
       "React",
       "TypeScript",
-      "Vite"
+      "Vite",
+      "Vitest"
     ],
     "techProfile": {
       "category": "PRODUTO",
-      "hostingSummary": "Ainda não definida.",
+      "hostingSummary": "Ainda sem deploy.",
       "infra": [],
       "tools": [],
       "reviewedAt": "2026-12-21"
@@ -1999,10 +2000,10 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     },
     "tasks": [
       {
-        "title": "Definir escopo e conteúdo do projeto",
+        "title": "Atualizar o README com o escopo real do projeto",
         "priority": "BAIXA",
-        "description": "Detalhar o que será exibido (linha do tempo, comparativos) antes de evoluir o código.",
-        "evidence": "README.md tem uma linha; há apenas 2 commits."
+        "description": "Documentar o motor de cálculo, os parâmetros por ano e como rodar os testes.",
+        "evidence": "O README tem uma linha, mas o código já tem o motor tributário e testes."
       }
     ]
   },
