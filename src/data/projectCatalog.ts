@@ -42,8 +42,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Provável Blaze (pay-as-you-go)",
           "monthlyCost": 0,
           "confidence": "DESCONHECIDO",
-          "notes": "Cloud Functions exige o plano Blaze. Custo real depende do uso; verificar a fatura do Google Cloud.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Cloud Functions exige o plano Blaze. Custo real depende do uso; verificar a fatura do Google Cloud. Projeto Firebase \"wiki-parfum-br\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/wiki-parfum-br/overview"
         },
         {
           "id": "wiki-parfum-infra-3",
@@ -679,7 +679,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     "techProfile": {
       "category": "PRODUTO",
       "productionUrl": "https://app-escalas.netlify.app",
-      "hostingSummary": "Netlify (SPA + Functions) com Postgres na Neon e autenticação Firebase.",
+      "hostingSummary": "Netlify (SPA + Functions) com Postgres na Neon e autenticação Firebase (projeto Firebase escalas-teen).",
       "infra": [
         {
           "id": "escalas-teen-infra-1",
@@ -708,8 +708,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Plano gratuito presumido. Projeto Firebase \"escalas-teen\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/escalas-teen/overview"
         }
       ],
       "tools": [
@@ -893,7 +893,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     "techProfile": {
       "category": "PRODUTO",
       "productionUrl": "https://organizaentregas.netlify.app",
-      "hostingSummary": "Netlify (PWA + Functions) com Firebase; app Android distribuído pela Play Store.",
+      "hostingSummary": "Netlify (PWA + Functions) com Firebase; app Android distribuído pela Play Store (projeto Firebase entregas-d2f39).",
       "infra": [
         {
           "id": "entregas-infra-1",
@@ -912,8 +912,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido; o volume de fotos pode exigir Blaze.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Plano gratuito presumido; o volume de fotos pode exigir Blaze. Projeto Firebase \"entregas-d2f39\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/entregas-d2f39/overview"
         },
         {
           "id": "entregas-infra-3",
@@ -1338,7 +1338,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     ],
     "techProfile": {
       "category": "PRODUTO",
-      "hostingSummary": "Netlify com Postgres na Neon e autenticação Firebase; URL de produção não identificada.",
+      "hostingSummary": "Netlify com Postgres na Neon e autenticação Firebase; URL de produção não identificada (projeto Firebase bible-marathon-db3b9).",
       "infra": [
         {
           "id": "bible-marathon-infra-1",
@@ -1367,8 +1367,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Plano gratuito presumido. Projeto Firebase \"bible-marathon-db3b9\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/bible-marathon-db3b9/overview"
         }
       ],
       "tools": [
@@ -2628,7 +2628,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     ],
     "techProfile": {
       "category": "PRODUTO",
-      "hostingSummary": "Hospedagem não identificada.",
+      "hostingSummary": "Hospedagem não identificada (projeto Firebase refeicoes-teen).",
       "infra": [
         {
           "id": "refei-es-teen-infra-1",
@@ -2637,7 +2637,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido."
+          "notes": "Plano gratuito presumido. Projeto Firebase \"refeicoes-teen\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/refeicoes-teen/overview"
         }
       ],
       "tools": [
@@ -2712,7 +2713,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     ],
     "techProfile": {
       "category": "PRODUTO",
-      "hostingSummary": "Hospedagem não identificada.",
+      "hostingSummary": "Hospedagem não identificada (projeto Firebase quizzapp-961b0).",
       "infra": [
         {
           "id": "quizz-app-infra-1",
@@ -2721,8 +2722,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Plano gratuito presumido. Projeto Firebase \"quizzapp-961b0\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/quizzapp-961b0/overview"
         }
       ],
       "tools": [
@@ -2796,7 +2797,7 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     ],
     "techProfile": {
       "category": "FERRAMENTA",
-      "hostingSummary": "GitHub Pages (workflow deploy.yml).",
+      "hostingSummary": "GitHub Pages (workflow deploy.yml) (projeto Firebase colab-todo-e7e77).",
       "infra": [
         {
           "id": "colab-todo-infra-1",
@@ -2814,7 +2815,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido."
+          "notes": "Plano gratuito presumido. Projeto Firebase \"colab-todo-e7e77\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/colab-todo-e7e77/overview"
         }
       ],
       "tools": [
@@ -4046,8 +4048,8 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
           "plan": "Spark (gratuito)",
           "monthlyCost": 0,
           "confidence": "ESTIMADO",
-          "notes": "Plano gratuito presumido.",
-          "url": "https://console.firebase.google.com/"
+          "notes": "Plano gratuito presumido. Projeto Firebase \"gestao-projetos-ea44c\" confirmado no console em 21/12/2026. O plano (Spark/Blaze) e o custo real não aparecem na listagem: conferir em Uso e faturamento.",
+          "url": "https://console.firebase.google.com/project/gestao-projetos-ea44c/overview"
         }
       ],
       "tools": [

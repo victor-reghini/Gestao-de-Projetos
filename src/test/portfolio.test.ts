@@ -39,6 +39,16 @@ describe('Catálogo de projetos', () => {
     }
   });
 
+  it('cada ficha cita só o seu próprio projeto Firebase', () => {
+    const ids = { 'bible-marathon': 'bible-marathon-db3b9', 'colab-todo': 'colab-todo-e7e77', entregas: 'entregas-d2f39', 'Escalas-Teen': 'escalas-teen', 'Gestao-de-Projetos': 'gestao-projetos-ea44c', 'quizz-app': 'quizzapp-961b0', 'Refei-es-Teen': 'refeicoes-teen', 'wiki-parfum': 'wiki-parfum-br' } as Record<string, string>;
+    const all = Object.values(ids);
+    for (const e of PROJECT_CATALOG) {
+      const text = JSON.stringify(e.techProfile.infra);
+      const mentioned = all.filter(id => text.includes(`"${id}"`) || text.includes(`\\"${id}\\"`) || text.includes(`/project/${id}/`));
+      expect(mentioned).toEqual(ids[e.repo] ? [ids[e.repo]] : []);
+    }
+  });
+
   it('não guarda valores de variáveis de ambiente (só nomes)', () => {
     for (const e of PROJECT_CATALOG) for (const v of e.techProfile.envVars ?? []) expect(v).toMatch(/^[A-Z][A-Z0-9_]*$/);
   });
