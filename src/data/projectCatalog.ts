@@ -394,6 +394,24 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
         "evidence": "README.md aponta o badge para github.com/usuario/e-commerce-livraria."
       },
       {
+        "title": "Corrigir o 500 ao criar usuário com filiais e ao vincular filiais (POST /api/v1/users e /users/{id}/companies)",
+        "priority": "ALTA",
+        "description": "Criar um usuário já com companyIds, ou vinculá-lo depois a filiais, retorna 500 (DataIntegrityViolationException na inserção em user_companies, violação de FK user_companies_user_id_fkey). Provável causa: o vínculo é gravado antes de o usuário ser persistido/confirmado na mesma transação. Adicionar teste de integração cobrindo os dois fluxos.",
+        "evidence": "Reproduzido em 22/12/2026 rodando o backend local (Java 21 + Postgres 16): POST /users com companyIds e POST /users/{id}/companies responderam 500; sem companyIds o usuário é criado normalmente."
+      },
+      {
+        "title": "Alinhar a senha documentada do admin de desenvolvimento ao hash do seed V2",
+        "priority": "MEDIA",
+        "description": "O login com a senha documentada (Admin@123456, também preenchida pelo botão de acesso rápido do frontend) falha com 401: o hash BCrypt de V2__seed_initial_tenant.sql não corresponde a ela. Gerar o hash correto (ou trocar a senha documentada) e cobrir com um teste de login do admin seed. Atenção: o login exige o header X-Tenant-ID por causa do RLS.",
+        "evidence": "Em 22/12/2026 o login do admin seed retornou 401 com a senha documentada; só funcionou após regravar o hash localmente."
+      },
+      {
+        "title": "Retornar 400 (e não 500) em GET /api/v1/stock/available sem companyId",
+        "priority": "BAIXA",
+        "description": "O parâmetro companyId é obrigatório, mas a ausência dele gera erro interno. Tratar MissingServletRequestParameterException no GlobalExceptionHandler.",
+        "evidence": "Chamada sem o parâmetro respondeu 500 em 22/12/2026."
+      },
+      {
         "title": "Plano de alta disponibilidade e teste de restauração de backup",
         "priority": "MEDIA",
         "description": "O nó único é ponto único de falha; validar a restauração dos backups em /var/backups.",
@@ -515,6 +533,12 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
       ]
     },
     "tasks": [
+      {
+        "title": "Corrigir o erro de hidratação do Next.js na loja (/store)",
+        "priority": "MEDIA",
+        "description": "O console acusa \"Hydration failed because the server rendered HTML didn't match the client\" ao abrir as páginas da loja. Investigar conteúdo que difere entre servidor e cliente (estado persistido do carrinho/sessão, datas, valores aleatórios) e renderizá-lo apenas após a montagem.",
+        "evidence": "Erro de hidratação reproduzido em 22/12/2026 com next dev (Next 15) ao navegar pela loja e pelo checkout."
+      },
       {
         "title": "Versionar a configuração de deploy (netlify.toml)",
         "priority": "MEDIA",
@@ -1812,10 +1836,16 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
     },
     "tasks": [
       {
-        "title": "Incluir no portfólio os projetos que ainda não aparecem",
+        "title": "Adicionar prints dos projetos que dependem de login ou backend",
         "priority": "MEDIA",
-        "description": "Adicionar wiki-parfum, enneagram, entregas, Escalas-Teen, temperamentos, bible-marathon, contratos e worship-live em src/data/projects.ts.",
-        "evidence": "projects.ts lista apenas 9 projetos (ecommerce-livraria, gestao-de-projetos, mega-sena-statistics, mapa-de-eleicoes-brasil, dev-books-summary, wheel-of-procrastination, biblioteca-api, meli_category_browser, event-schedule)."
+        "description": "O portfólio já tem 19 projetos, 16 com galeria de prints e explicação técnica em 5 idiomas. Faltam prints (e entrada no portfólio, quando ainda não existir) de: entregas, Escalas-Teen, bible-marathon, contratos, event-planner, quizz-app, colab-todo e Refei-es-Teen. Todos exigem conta no Firebase/Supabase ou backend; criar contas de demonstração com dados fictícios (ou rodar localmente com emulador) e capturar as telas principais. Seguir o padrão de src/data/projectEnrichment.ts e projects.extra.ts, e nunca expor dados reais nem credenciais.",
+        "evidence": "Em 21–22/12/2026 foram adicionados 10 projetos novos e galerias a 6 existentes; os listados acima não puderam ser executados sem login."
+      },
+      {
+        "title": "Atualizar as imagens antigas de event-schedule, biblioteca-api e meli_category_browser",
+        "priority": "BAIXA",
+        "description": "Esses projetos continuam com a imagem única anterior (SVG ou JPG antigo) e sem texto de visão técnica. Gerar prints atuais e preencher architectureDescription e screenshots.",
+        "evidence": "Projetos sem entrada em projectEnrichment.ts."
       }
     ]
   },
@@ -4121,6 +4151,24 @@ export const PROJECT_CATALOG: CatalogEntry[] = [
         "priority": "ALTA",
         "description": "Os GETs (projects, all, tasks...) respondem sem verificar quem pergunta; o userId vem de query string. Agora também expõem a ficha técnica (custos e hospedagem).",
         "evidence": "apiHandler.ts: o bloqueio 401 existe só para POST; GETs usam rawUserIdHeader/queryParams.userId sem validação de token."
+      },
+      {
+        "title": "Remover a configuração real do Firebase usada como valor padrão em src/services/firebase.ts",
+        "priority": "ALTA",
+        "description": "O arquivo traz como fallback a configuração do projeto de produção (gestao-projetos-ea44c). Quando as variáveis VITE_FIREBASE_* não estão definidas (ex.: testes e execuções locais), o app conversa com o Firebase real: em 21/12/2026 testes automatizados chegaram a criar contas de teste no Auth de produção (já apagadas). Exigir as variáveis de ambiente, falhar com mensagem clara quando ausentes e usar o modo demo local em desenvolvimento. Se possível, restringir a chave do Firebase por domínio no console.",
+        "evidence": "src/services/firebase.ts contém valores padrão da configuração real; testes com Playwright registraram usuários reais via googleapis."
+      },
+      {
+        "title": "Completar a hospedagem e os custos das fichas técnicas com dados da Netlify",
+        "priority": "MEDIA",
+        "description": "As fichas trazem a hospedagem inferida do código (netlify.toml/functions). O token da Netlify salvo no ambiente foi recusado (401), então plano, domínios e uso real não foram conferidos. Gerar um novo token pessoal, ou conferir no painel, e atualizar plano/custo de cada site. Também registrar na ficha do Portfólio onde ele está hospedado.",
+        "evidence": "Chamadas à API da Netlify retornaram 401 em 21/12/2026."
+      },
+      {
+        "title": "Decidir o destino do projeto Firebase portifolio-335221",
+        "priority": "BAIXA",
+        "description": "Aparece em `firebase projects:list`, mas nenhum repositório o referencia. Descobrir se ainda é usado (ex.: portfólio antigo) e vinculá-lo a um projeto ou encerrá-lo para evitar custo e superfície de ataque.",
+        "evidence": "Nenhum dos 46 repositórios catalogados contém esse id."
       },
       {
         "title": "Atualizar AGENTS.md, README e WIP_SUMMARY: ainda descrevem o Google Cloud SQL",
