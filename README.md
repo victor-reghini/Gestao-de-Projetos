@@ -15,10 +15,12 @@ O **Gestor de Projetos e Ideias** é uma plataforma moderna concebida para centr
 - **Frontend:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/)
 - **Estilização:** Vanilla CSS customizado com Glassmorphism, variáveis HSL, micro-animações táteis e tipografia [Google Fonts (Inter & Outfit)](https://fonts.google.com/)
 - **Diagramação:** [Mermaid.js](https://mermaid.js.org/) para renderização visual em tempo real (Arquitetura C4, Fluxogramas, Sequência, ERD)
-- **Backend / API Pública:** [Netlify Serverless Functions](https://www.netlify.com/products/functions/) versionada em `/api/v1` + endpoints de persistência Cloud SQL
-- **Banco de Dados & Auth:** [Google Cloud SQL](https://cloud.google.com/sql) (PostgreSQL), [Firebase](https://firebase.google.com/) (Auth, Realtime Database, Storage) com sincronização local criptografada e live sync
+- **Backend / API Pública:** [Netlify Serverless Functions](https://www.netlify.com/products/functions/) versionada em `/api/v1` + endpoints de persistência no Neon (`/api/v1/cloudsql/*`, nome histórico)
+- **Banco de Dados:** [Neon](https://neon.tech/) (PostgreSQL serverless), com cache local criptografado, fila offline e sincronização entre abas (`BroadcastChannel`)
+- **Auth & Storage:** [Firebase](https://firebase.google.com/) (Authentication e Storage; sem Realtime Database)
+- **Integrações financeiras:** Stripe, Hostinger e Netlify (somente leitura, tokens cifrados no banco)
 - **Ícones:** [Lucide React](https://lucide.dev/)
-- **Testes:** [Vitest](https://vitest.dev/) (62+ testes automatizados) + [Testing Library](https://testing-library.com/)
+- **Testes:** [Vitest](https://vitest.dev/) (mais de 380 testes automatizados, incluindo testes contra Postgres real) + [Testing Library](https://testing-library.com/)
 
 ---
 
@@ -54,52 +56,55 @@ Na aba *Financeiro* do dashboard, para o que não tem API (Firebase/Google Cloud
 
 ## 🏛️ Arquitetura do Sistema
 
-O sistema combina uma arquitetura híbrida que prioriza **tempo de resposta instantâneo (0ms)** no cliente, persistência relacional consistente via **Google Cloud SQL (PostgreSQL)** e sincronização multi-dispositivo em tempo real via **Firebase Realtime Database (WebSockets)**.
+O sistema combina uma arquitetura híbrida que prioriza **tempo de resposta instantâneo (0ms)** no cliente, persistência relacional consistente no **Neon (PostgreSQL)**, login e arquivos no **Firebase (Auth e Storage)** e sincronização entre abas do mesmo navegador via `BroadcastChannel`. Com o banco disponível, ele é a fonte da verdade; o `localStorage` é um espelho para abrir rápido e funcionar offline (fila de gravações pendentes).
 
 ### 📊 Diagrama de Arquitetura Geral (C4 Containers / Flow)
 
 ```mermaid
 graph TD
     subgraph Frontend ["Frontend (SPA React 18 + Vite)"]
-        UI["Interface de Usuário (Kanban, Docs, Ideias, Dashboard)"]
-        Domain["Camada de Domínio & Validação (SOLID)"]
-        CryptoStorage["LocalStorage Criptografado (AES-GCM / Obfuscação)"]
-        OfflineQueue["Fila de Sincronização Offline (gestao_offline_sync_queue)"]
-        RTClient["Cliente RealtimeSync (WebSockets)"]
+        UI["Interface (Kanban, Docs, Ideias, Dashboard, Perfil)"]
+        Domain["Camada de Domínio & Validação"]
+        CryptoStorage["LocalStorage Criptografado (espelho + modo demonstração)"]
+        OfflineQueue["Fila offline (gestao_offline_sync_queue)"]
+        Tabs["Sincronização entre abas (BroadcastChannel)"]
     end
 
-    subgraph BackendGateway ["Camada de API / Serveless Gateway"]
-        Netlify["Netlify Serverless Functions (/api/v1/...)"]
-        ViteProxy["Vite Dev Proxy (/api/v1/cloudsql/...)"]
+    subgraph BackendGateway ["API serverless"]
+        Netlify["Netlify Function (/api/v1/...)"]
+        ViteProxy["Proxy do Vite (desenvolvimento)"]
+        Access["Identidade verificada (Firebase ID token ou token de API)"]
     end
 
-    subgraph RelationalDB ["Google Cloud SQL (PostgreSQL)"]
-        PGPool["Pool PostgreSQL (cloudSqlDb.ts)"]
-        Tables["Tabelas: user, project, project_column, task, idea, doc, bug, suggestion"]
+    subgraph DB ["Neon (PostgreSQL)"]
+        PGPool["Pool pg (cloudSqlDb.ts)"]
+        Tables["user, project, project_column, task, idea, project_document, bug_report, suggestion, integration_credential, ledger_entry"]
     end
 
-    subgraph LiveSyncStorage ["Firebase Cloud Ecosystem"]
-        RTDB["Firebase Realtime Database (/projects/:id)"]
-        Auth["Firebase Authentication (Email, Google, Demo)"]
-        Storage["Firebase Storage (Avatares, Screenshots de Bugs)"]
+    subgraph Firebase ["Firebase"]
+        Auth["Authentication (e-mail, Google)"]
+        Storage["Storage (avatares, prints de bugs, anexos)"]
+    end
+
+    subgraph External ["Serviços externos (somente leitura)"]
+        Providers["Stripe, Hostinger, Netlify"]
     end
 
     UI --> Domain
     Domain --> CryptoStorage
     Domain --> OfflineQueue
-    Domain --> RTClient
-
+    Domain --> Tabs
     CryptoStorage -. fallback offline .- UI
     OfflineQueue --> Netlify
     OfflineQueue --> ViteProxy
-
-    Netlify --> PGPool
-    ViteProxy --> PGPool
+    Netlify --> Access
+    ViteProxy --> Access
+    Access --> PGPool
     PGPool --> Tables
-
-    RTClient <== WebSocket Live Sync ==> RTDB
+    Netlify -- "tokens cifrados" --> Providers
     UI --> Auth
     UI --> Storage
+    Access -. verifica ID token .-> Auth
 ```
 
 ---
@@ -163,31 +168,32 @@ flowchart TD
     Drag --> Recheck{Destino é isDoneColumn?}
     Recheck -- Sim --> AutoComplete[Atualiza concluded = true]
     Recheck -- Não --> Maintain[Mantém ou restaura status ativo]
-    AutoComplete --> Sync[Dispara Live Sync WebSockets]
+    AutoComplete --> Sync[Avisa as outras abas (BroadcastChannel)]
     Maintain --> Sync
     Sync --> End([Fim do Ciclo])
 ```
 
-### 🔁 Diagrama de Sequência: Persistência Híbrida e Live Sync
+### 🔁 Diagrama de Sequência: Persistência Híbrida e Sincronização entre Abas
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor UserA as Usuário A (Navegador)
+    actor UserA as Usuário (aba A)
     participant UI as Kanban Board / SPA
     participant LocalCache as LocalStorage Criptografado
-    participant API as Serverless API (PostgreSQL)
-    participant RTDB as Firebase Realtime Database
-    actor UserB as Usuário B (Outro Navegador)
+    participant API as API serverless
+    participant DB as Neon (PostgreSQL)
+    actor TabB as Mesma pessoa (aba B)
 
     UserA->>UI: Move card para "Concluído"
     UI->>LocalCache: Grava estado local imediatamente (0ms)
-    UI->>API: POST /api/v1/cloudsql/sync-task
-    API->>API: Valida escopo e executa UPSERT relacional
-    API-->>UI: Retorna confirmação de persistência (200 OK)
-    UI->>RTDB: Emite evento WebSocket na sala /projects/:id
-    RTDB-->>UserB: Notifica alteração em tempo real (<100ms)
-    UserB->>UserB: Atualiza posição do card na tela instantaneamente
+    UI->>API: POST /api/v1/cloudsql/sync-task (com ID token)
+    API->>API: Verifica identidade e permissão no projeto
+    API->>DB: UPSERT (servidor define concluded_at)
+    API-->>UI: 200 OK
+    UI-->>TabB: BroadcastChannel avisa a outra aba
+    TabB->>TabB: Atualiza o card na tela
+    Note over UI,API: Sem rede: a ação entra na fila offline e é reenviada depois
 ```
 
 ### 💡 Fluxograma: Conversão de Ideia em Projeto
@@ -308,7 +314,7 @@ erDiagram
 | :--- | :--- |
 | **Single Responsibility (SRP)** | Regras de validação isoladas em `validationUtils.ts`, regras de conclusão em `columnUtils.ts`, estilo e metadados de prioridades em `taskUtils.ts`, e persistência isolada em `dbService.ts` e `cloudSqlDb.ts`. |
 | **Open / Closed (OCP)** | O sistema de badges (`PriorityBadge`, `StatusBadge`) e temas é facilmente extensível para novas prioridades ou estados sem modificar as telas que os consom. |
-| **Liskov Substitution (LSP)** | As fontes de dados (Cloud SQL PostgreSQL, Realtime Database e LocalStorage criptografado) operam sob contratos de tipos estritos (`Project`, `Task`, `ProjectColumn`). |
+| **Liskov Substitution (LSP)** | As fontes de dados (Neon/PostgreSQL e LocalStorage criptografado) operam sob contratos de tipos estritos (`Project`, `Task`, `ProjectColumn`). |
 | **Interface Segregation (ISP)** | Interfaces finas e especializadas em `src/types/index.ts` evitam que componentes dependam de propriedades desnecessárias. |
 | **Dependency Inversion (DIP)** | Componentes visuais dependem de abstrações de serviço (`ColumnService`, `TaskService`) e utilitários de domínio, desacoplados dos drivers nativos do banco. |
 | **DRY (Don't Repeat Yourself)** | Centralização da checagem de conclusão de coluna (`isDoneColumn`) antes duplicada em 10 arquivos distintos; componentes reutilizáveis de UI (`PriorityBadge`, `ModalHeader`). |
@@ -318,8 +324,8 @@ erDiagram
 ## ✨ Funcionalidades Principais
 
 ### 1. 📊 Dashboard Central
-- Métricas em tempo real (Projetos Ativos, Ideias no Backlog, Taxa de Conclusão, Feedbacks Pendentes).
-- Listagem dos projetos recentes com barra de progresso de atividades por coluna.
+- **Visão geral:** atividades pendentes, em execução, concluídas e atrasadas, tempo médio até concluir, projetos e ideias por status, bugs e sugestões em aberto, com gráficos e filtros por período, projeto, categoria e status; lista do que precisa de atenção.
+- **Financeiro:** custos estimados pelas fichas técnicas, dados reais da Stripe/Hostinger/Netlify (integrações) e o registro manual de custos e receitas (seções acima).
 - Acesso rápido para criação de projetos e anotação de ideias.
 
 ### 1.1 🧭 Central de Projetos (`/portfolio`) e Central de Atividades (`/atividades`)
@@ -338,7 +344,7 @@ erDiagram
 ### 3. 📋 Kanban Dinâmico e Interativo
 - Colunas isoladas por projeto com integridade referencial estrita.
 - Colunas padrão (**Backlog**, **Em Execução**, **Concluído**) + criação de colunas personalizadas com seletor de cores e flag `autoComplete`.
-- Remoção segura com remanejamento ou limpeza automática de atividades no Cloud SQL e Realtime Database.
+- Remoção segura com remanejamento ou limpeza automática de atividades no banco.
 - **Drag-and-Drop suave** entre colunas e reordenação interna.
 - Atividades com título, descrição detalhada, prioridade com badge dedicado (**Baixa**, **Média**, **Alta**, **Urgente**), prazo de entrega e autor.
 - Filtros instantâneos por texto de busca e prioridade.
@@ -372,8 +378,8 @@ Endpoints documentados e com rate limiting (60 req/min), CORS aberto e respostas
 ## 🚀 Como Executar Localmente
 
 ### Pré-requisitos
-- [Node.js](https://nodejs.org/) v18+ ou v20+
-- npm v10+
+- [Node.js](https://nodejs.org/) (versão do `.nvmrc`) e npm
+- Opcional, para login real e dados no servidor: projeto Firebase (Auth e Storage) e um banco Neon. Sem eles o **modo demonstração** funciona, com tudo salvo no navegador.
 
 ### Instalação e Execução
 
@@ -385,16 +391,21 @@ cd Gestao-de-Projetos
 # 2. Instalar dependências
 npm install
 
-# 3. Executar o servidor de desenvolvimento
+# 3. (Opcional) copiar o modelo de variáveis e preencher: login Firebase e banco Neon
+cp .env.example .env.local
+
+# 4. Executar o servidor de desenvolvimento
 npm run dev
 ```
+
+O schema do banco é criado sozinho no primeiro uso; para aplicá-lo à mão: `npm run db:schema`. Detalhes do Firebase (regras, emuladores) em `FIREBASE_RULES.md`.
 
 Acesse no navegador: **`http://localhost:3000`**
 
 ### Executando os Testes Automatizados
 
 ```bash
-# Executar suíte de testes Vitest
+# Suíte Vitest (os testes com Postgres real ficam pulados sem ALLOW_LIVE_DB_TESTS)
 npm run test
 ```
 
@@ -414,12 +425,10 @@ O repositório já está configurado com `netlify.toml` pronto para deploy cont�
 1. Conecte o repositório no dashboard da [Netlify](https://app.netlify.com/).
 2. A Netlify executará automaticamente o comando `npm run build` e publicará a pasta `dist`.
 3. As funções da API pública serão automaticamente publicadas a partir de `netlify/functions`.
+4. Em *Site configuration → Environment variables*, defina: `DATABASE_URL` (Neon), `FIREBASE_PROJECT_ID` (identifica quem chama a API) e `INTEGRATIONS_SECRET` (chave do cofre de tokens). As `VITE_FIREBASE_*` do app web podem vir de `.env.production`. Modelo completo em `.env.example`.
 
 ---
 
-## 📄 Licença
-
-Distribuído sob a licença MIT. Consulte `LICENSE` para obter mais informações.
 
 ## Textos sensíveis
 
@@ -460,9 +469,16 @@ Quem chama a API é identificado **somente** por:
 | Escritas (`/api/v1/cloudsql/sync-*`, `delete-*`, `sync-all`, `sync-user`, `system-settings`) | `401` | só no que o usuário tem permissão (dono, membro com edição, superusuário) |
 | Leituras (`/api/v1/cloudsql/*`, `/api/v1/projects…`) | só projetos **públicos**, sem membros, ficha técnica nem links privados; e-mail de quem enviou sugestão/bug oculto | o que é dele ou dos projetos de que participa |
 | `/api/v1/user/api-token` | `401` | só o próprio token (e só com login do Firebase) |
+| `/api/v1/integrations/*` e `/api/v1/ledger/*` (finanças) | `401` | só o próprio dono, e só com login do Firebase (token de API **não** vale) |
 | Envio de sugestão/bug | aberto a visitantes em projetos não privados (só cria; autoria e status não são escolhidos pelo remetente) | idem; a equipe do projeto também altera o status |
 
 - Os tokens de demonstração `gp_live_demo_token_123` e `gp_test_*` só funcionam **sem banco** (dev/testes); com o Neon configurado são ignorados.
 - E-mail só dá poder (superusuário) quando o Firebase o marcou como **verificado**.
 - O modo demonstração do site continua local: sem login, as gravações no servidor são recusadas e os dados ficam no navegador.
 - Teste contra Postgres real (descartável): `ALLOW_LIVE_DB_TESTS=true DATABASE_URL=… npx vitest run src/test/db-identity.live.test.ts`.
+
+---
+
+## 📄 Licença
+
+Distribuído sob a licença MIT. Consulte `LICENSE` para obter mais informações.

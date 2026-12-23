@@ -8,10 +8,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:schema": "node scripts/apply-schema.mjs"
   },
   "dependencies": {
-    "date-fns": "^4.1.0",
+    "dompurify": "^3.4.17",
     "firebase": "^11.4.0",
     "lucide-react": "^1.16.0",
     "marked": "^15.0.12",
@@ -37,7 +38,7 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7",
-    "dompurify": "^3.4.17",
+    "dompurify": "$dompurify",
     "tinypool": "^2.2.0",
     "toml": "^5.0.1"
   }

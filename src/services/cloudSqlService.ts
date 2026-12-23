@@ -36,7 +36,7 @@ export async function getFreshAuthHeaders(): Promise<Record<string, string>> {
 }
 
 export const CloudSqlService = {
-  // Check connection status of Cloud SQL
+  // Check connection status of the database (Neon)
   async getStatus(): Promise<CloudSqlStatus> {
     if (IS_TEST) {
       return {
@@ -68,7 +68,7 @@ export const CloudSqlService = {
     }
   },
 
-  // Read operations from Cloud SQL
+  // Read operations from the database
   async fetchProjects(userId?: string): Promise<Project[] | null> {
     if (IS_TEST) return null;
     try {
@@ -437,7 +437,7 @@ export const CloudSqlService = {
     }
   },
 
-  // Bulk sync all data from client to Cloud SQL
+  // Bulk sync all data from client to the database
   async syncAll(data: {
     projects: Project[];
     columns: ProjectColumn[];
@@ -462,12 +462,12 @@ export const CloudSqlService = {
     } catch (err: any) {
       return {
         success: false,
-        message: err.message || 'Erro de rede ao conectar com a API do Cloud SQL.'
+        message: err.message || 'Erro de rede ao conectar com a API.'
       };
     }
   },
 
-  // Generate SQL script locally to copy & paste into Cloud SQL Studio
+  // Generate SQL script locally to copy & paste into the Neon SQL Editor
   generateSqlScript(data: {
     projects: Project[];
     columns: ProjectColumn[];

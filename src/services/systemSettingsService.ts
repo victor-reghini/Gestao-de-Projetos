@@ -55,7 +55,7 @@ export const SystemSettingsService = {
     newSettings: Partial<SystemSettings>,
     userIdentifier: { id?: string; email?: string }
   ): Promise<SystemSettings> {
-    // 1. Persist directly in Cloud SQL database (where super user permission is validated)
+    // 1. Persist directly in the database (where super user permission is validated)
     const updated = await CloudSqlService.saveSystemSettings(newSettings, userIdentifier);
 
     // 2. Cache locally and apply

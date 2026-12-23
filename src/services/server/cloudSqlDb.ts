@@ -1879,7 +1879,7 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
 
 // ==========================================================
 // SUPER USUÁRIO & SYSTEM SETTINGS
-// Validação ESTRITA no PostgreSQL (Cloud SQL)
+// Validação ESTRITA no PostgreSQL (Neon)
 // ==========================================================
 
 export async function ensureSystemSettingsSchema(): Promise<void> {

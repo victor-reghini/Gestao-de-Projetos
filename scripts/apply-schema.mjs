@@ -1,3 +1,4 @@
+// Aplica scripts/neon_schema.sql no Neon (idempotente: só CREATE ... IF NOT EXISTS). Uso: npm run db:schema
 import pg from 'pg';
 import fs from 'fs';
 import path from 'path';
@@ -34,7 +35,7 @@ const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABA
 
 if (!connectionString) {
   console.log('\n⚠️  DATABASE_URL ou DATABASE_URL_UNPOOLED não definida no .env.');
-  console.log('💡 Defina a string de conexão do NeonDB no arquivo .env antes de executar o seed.\n');
+  console.log('💡 Defina a string de conexão do NeonDB no arquivo .env antes de executar.\n');
   process.exit(0);
 }
 
@@ -58,21 +59,9 @@ async function main() {
       await client.query(schemaSql);
     }
 
-    const sqlPath = path.join(__dirname, 'cloudsql_insert_all_data.sql');
-    const sql = fs.readFileSync(sqlPath, 'utf8');
-
-    console.log('🚀 Executando carga de dados iniciais...');
-    const res = await client.query(sql);
-
-    const lastRes = Array.isArray(res) ? res[res.length - 1] : res;
-    if (lastRes && lastRes.rows) {
-      console.log('\n📊 Resumo dos dados no NeonDB:');
-      console.table(lastRes.rows);
-    }
-
-    console.log('🎉 Todos os dados foram aplicados com sucesso no NeonDB!');
+    console.log('🎉 Schema aplicado com sucesso no NeonDB!');
   } catch (err) {
-    console.error('❌ Erro ao executar carga no NeonDB:', err.message);
+    console.error('❌ Erro ao aplicar o schema no NeonDB:', err.message);
   } finally {
     await client.end();
   }

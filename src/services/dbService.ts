@@ -379,7 +379,7 @@ export const ProjectService = {
         return remote;
       }
     } catch (err) {
-      console.warn('Failed to fetch project by id from Cloud SQL:', err);
+      console.warn('Failed to fetch project by id do banco:', err);
     }
     return null;
   },
@@ -416,7 +416,7 @@ export const ProjectService = {
         return remote;
       }
     } catch (err) {
-      console.warn('Failed to fetch project by slug from Cloud SQL:', err);
+      console.warn('Failed to fetch project by slug do banco:', err);
     }
     return null;
   },
@@ -620,7 +620,7 @@ export const ColumnService = {
       localCols = await this.createDefaultColumns(projectId);
     }
 
-    // Sync with Realtime Database cache
+    // Espelha as colunas no cache de sincronização
     RealtimeSyncService.syncColumns(projectId, localCols, 'sync_columns').catch(() => { });
     return localCols;
   },
@@ -1810,7 +1810,7 @@ export const UserService = {
   }
 };
 
-// Helper to batch-sync all local entities to Google Cloud SQL
+// Helper to batch-sync all local entities to o banco (Neon)
 export async function syncAllLocalToCloudSql(): Promise<{ success: boolean; message: string; syncedCount?: any }> {
   const projects = getLocalData<Project>('projects', initialProjects);
   const columns = getLocalData<ProjectColumn>('columns', initialColumns);
@@ -1823,7 +1823,7 @@ export async function syncAllLocalToCloudSql(): Promise<{ success: boolean; mess
   return CloudSqlService.syncAll({ projects, columns, tasks, ideas, documents, suggestions, bugs });
 }
 
-// Helper to generate SQL INSERT statements for direct execution in Cloud SQL Studio
+// Helper to generate SQL INSERT statements for direct execution in the Neon SQL Editor
 export function generateCloudSqlScript(): string {
   const projects = getLocalData<Project>('projects', initialProjects);
   const columns = getLocalData<ProjectColumn>('columns', initialColumns);
@@ -1836,7 +1836,7 @@ export function generateCloudSqlScript(): string {
   return CloudSqlService.generateSqlScript({ projects, columns, tasks, ideas, documents, suggestions, bugs });
 }
 
-// Global hydration helper to fetch all remote data from Cloud SQL and update local storage
+// Global hydration helper to fetch all remote data from the database and update local storage
 export async function hydrateFromCloudSql(): Promise<boolean> {
   try {
     const all = await CloudSqlService.fetchAll();
@@ -1865,7 +1865,7 @@ export async function hydrateFromCloudSql(): Promise<boolean> {
     }
     return true;
   } catch (err) {
-    console.warn('Hydration from Cloud SQL failed:', err);
+    console.warn('Hydration from the database failed:', err);
     return false;
   }
 }
