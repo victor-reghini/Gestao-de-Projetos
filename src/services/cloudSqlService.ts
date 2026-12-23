@@ -1,4 +1,5 @@
 import { Project, ProjectColumn, Task, Idea, ProjectDocument, Suggestion, BugReport, SystemSettings } from '@/types';
+import { getCachedIdToken } from '@/services/authToken';
 import { getActiveStorageUserId } from './storageCrypto';
 
 export interface CloudSqlStatus {
@@ -18,7 +19,10 @@ const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'tes
 
 function getAuthHeaders(): Record<string, string> {
   const uid = getActiveStorageUserId();
-  return uid ? { 'X-User-Id': uid } : {};
+  const headers: Record<string, string> = uid ? { 'X-User-Id': uid } : {};
+  const idToken = getCachedIdToken();
+  if (idToken) headers['X-Firebase-Token'] = idToken;
+  return headers;
 }
 
 export const CloudSqlService = {
@@ -79,7 +83,7 @@ export const CloudSqlService = {
   async fetchProjectByIdOrSlug(idOrSlug: string): Promise<Project | null> {
     if (IS_TEST) return null;
     try {
-      const res = await fetch(`/api/v1/cloudsql/projects?id=${encodeURIComponent(idOrSlug)}`);
+      const res = await fetch(`/api/v1/cloudsql/projects?id=${encodeURIComponent(idOrSlug)}`, { headers: { ...getAuthHeaders() } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -97,7 +101,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/columns?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/columns';
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -115,7 +119,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/tasks?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/tasks';
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;

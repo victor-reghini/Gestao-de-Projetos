@@ -34,8 +34,11 @@ import {
   generateUserApiToken,
   revokeUserApiToken,
   validateProjectPermission,
-  validateTaskPermission
+  validateTaskPermission,
+  fetchViewableProjectIds
 } from './cloudSqlDb';
+import { redactResponseBody, verifyFirebaseIdToken } from './sensitiveAccess';
+import { mayContainSensitive } from '../../utils/sensitive';
 import { Project, Task, TaskPriority, BugReport } from '../../types';
 
 export interface ApiRequestOptions {
@@ -111,7 +114,7 @@ function checkRateLimit(ip: string): boolean {
 
 export const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-User-Id, X-Api-Token, x-api-token',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-User-Id, X-Firebase-Token, X-Api-Token, x-api-token',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'Content-Type': 'application/json; charset=utf-8'
 };
@@ -176,7 +179,7 @@ function slugify(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResponse> {
+async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiResponse> {
   const { method, headers, rawBody } = opts;
   const httpMethod = (method || 'GET').toUpperCase();
 
@@ -1309,4 +1312,26 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
       })
     };
   }
+}
+
+
+/**
+ * Entrada pública da API. Depois de montar a resposta, remove os textos marcados como sensíveis
+ * (`:::sensivel` / `[[sensivel: …]]`) para quem não é dono/membro do projeto. A identidade vem de um token
+ * de API ou de um ID token do Firebase VERIFICADO; X-User-Id não conta.
+ */
+export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResponse> {
+  const res = await handleApiRequestCore(opts);
+  if (!res.body || res.statusCode >= 400 || !mayContainSensitive(res.body)) return res;
+
+  const headers = opts.headers || {};
+  let viewerId: string | null = null;
+  const apiToken = extractToken(headers);
+  if (apiToken && !apiToken.includes('.')) {
+    viewerId = (await getUserByApiToken(apiToken).catch(() => null))?.id ?? null;
+  }
+  if (!viewerId) {
+    viewerId = await verifyFirebaseIdToken(getHeader(headers, 'x-firebase-token'));
+  }
+  return { ...res, body: await redactResponseBody(res.body, viewerId, { resolveViewable: fetchViewableProjectIds }) };
 }

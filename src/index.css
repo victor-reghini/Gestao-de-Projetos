@@ -2426,3 +2426,10 @@ button {
 .md-content th, .md-content td { border: 1px solid rgba(148,163,184,0.3); padding: 0.25rem 0.5rem; }
 .md-content hr { border: 0; border-top: 1px solid rgba(148,163,184,0.3); margin: 0.9em 0; }
 .md-content img { max-width: 100%; border-radius: 0.5rem; }
+
+/* Textos sensíveis (visíveis só para dono/membros) */
+.md-content .md-sensitive { position: relative; margin: 0.7em 0; padding: 0.55rem 0.75rem 0.55rem 0.85rem; border-left: 3px solid #f59e0b; border-radius: 0.4rem; background: rgba(245,158,11,0.08); }
+.md-content .md-sensitive::before { content: "🔒 " attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: #fbbf24; }
+.md-content .md-sensitive > :first-child { margin-top: 0; } .md-content .md-sensitive > :last-child { margin-bottom: 0; }
+.md-content .md-sensitive-inline { padding: 0.05em 0.35em; border-radius: 0.3rem; background: rgba(245,158,11,0.16); border-bottom: 1px dashed #f59e0b; }
+.md-content .md-sensitive-inline::before { content: "🔒 "; font-size: 0.7em; }
