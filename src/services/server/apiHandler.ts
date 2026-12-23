@@ -41,8 +41,11 @@ import {
 import { toPublicProfileDto } from '../../utils/publicProfile';
 import { redactResponseBody } from './sensitiveAccess';
 import type { IntegrationProvider, IntegrationResult, IntegrationStatus } from '../../types/integrations';
+import { validateLedgerInput } from '../../utils/ledger';
 import { PROVIDERS as INTEGRATION_PROVIDERS, isProvider as isIntegrationProvider, verifyCredential, loadSummary, IntegrationError } from './integrations';
 import { decryptSecret, encryptSecret, isSecretBoxAvailable, SecretBoxError } from './secretBox';
+import { randomUUID } from 'node:crypto';
+import { listLedgerEntries, createLedgerEntry, updateLedgerEntry, deleteLedgerEntry } from './cloudSqlDb';
 import { listIntegrationCredentials, saveIntegrationCredential, deleteIntegrationCredential, recordIntegrationResult, type IntegrationCredentialRow } from './cloudSqlDb';
 import { resolveRequester, getProjectAccess, toPublicProject, stripAuthorPII, buildAccessMap, filterByAccess, filterSyncPayload, type Requester } from './access';
 import { mayContainSensitive } from '../../utils/sensitive';
@@ -432,6 +435,46 @@ async function handleApiRequestCore(opts: ApiRequestOptions, requester: Requeste
       }
 
       return fail(404, 'Rota de integrações não encontrada.');
+    }
+
+    // ----------------------------------------------------
+    // REGISTRO MANUAL DE CUSTOS E RECEITAS
+    // GET /api/v1/ledger | POST /api/v1/ledger | PUT /api/v1/ledger/:id | DELETE /api/v1/ledger/:id
+    // Finanças pessoais: só o dono, logado de verdade (token de API e X-User-Id não valem).
+    // ----------------------------------------------------
+    if (segments[0] === 'ledger') {
+      if (!requester || requester.via !== 'firebase') {
+        return unauthorized('Entre com sua conta para ver e editar o registro de custos.');
+      }
+      const uid = requester.id;
+      const json = (statusCode: number, payload: unknown): ApiResponse => ({ statusCode, headers: corsHeaders, body: JSON.stringify(payload) });
+      const fail = (statusCode: number, message: string) => json(statusCode, { success: false, error: message });
+      const id = segments[1];
+
+      try {
+        if (!id && httpMethod === 'GET') {
+          const rows = await listLedgerEntries(uid);
+          return rows === null ? fail(503, 'Banco de dados indisponível.') : json(200, { success: true, data: rows });
+        }
+        if (!id && httpMethod === 'POST') {
+          const v = validateLedgerInput(body);
+          if (!v.ok) return fail(400, v.error);
+          const row = await createLedgerEntry(uid, `led_${randomUUID()}`, v.value);
+          return json(201, { success: true, data: row });
+        }
+        if (id && (httpMethod === 'PUT' || httpMethod === 'PATCH')) {
+          const v = validateLedgerInput(body);
+          if (!v.ok) return fail(400, v.error);
+          const row = await updateLedgerEntry(uid, id, v.value);
+          return row ? json(200, { success: true, data: row }) : fail(404, 'Lançamento não encontrado.');
+        }
+        if (id && httpMethod === 'DELETE') {
+          return (await deleteLedgerEntry(uid, id)) ? json(200, { success: true }) : fail(404, 'Lançamento não encontrado.');
+        }
+      } catch {
+        return fail(503, 'Banco de dados indisponível.');
+      }
+      return fail(404, 'Rota do registro de custos não encontrada.');
     }
 
     // ----------------------------------------------------

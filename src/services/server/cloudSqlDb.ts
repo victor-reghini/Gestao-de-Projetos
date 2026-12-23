@@ -2375,3 +2375,101 @@ export async function recordIntegrationResult(ownerId: string, provider: string,
     [ownerId, provider, error]
   );
 }
+
+// ---------------------------------------------------------------------------
+// Registro manual de custos e receitas (ferramentas sem API). Sempre filtrado pelo dono.
+// ---------------------------------------------------------------------------
+
+export interface LedgerRow {
+  id: string;
+  kind: 'cost' | 'revenue';
+  name: string;
+  tool: string;
+  amount: number;
+  currency: string;
+  recurrence: 'monthly' | 'yearly' | 'once';
+  startDate: string;
+  endDate: string | null;
+  projectId: string | null;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+let ledgerSchemaEnsured = false;
+async function ensureLedgerSchema(p: any): Promise<void> {
+  if (ledgerSchemaEnsured) return;
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS "public"."ledger_entry" (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('cost', 'revenue')),
+      name TEXT NOT NULL,
+      tool TEXT NOT NULL DEFAULT '',
+      amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+      currency TEXT NOT NULL DEFAULT 'BRL',
+      recurrence TEXT NOT NULL CHECK (recurrence IN ('monthly', 'yearly', 'once')),
+      start_date DATE NOT NULL,
+      end_date DATE,
+      project_id TEXT,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await p.query(`CREATE INDEX IF NOT EXISTS ledger_entry_owner_idx ON "public"."ledger_entry" (owner_id)`);
+  ledgerSchemaEnsured = true;
+}
+
+const dayOf = (v: any): string => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10));
+
+const mapLedgerRow = (r: any): LedgerRow => ({
+  id: r.id, kind: r.kind, name: r.name, tool: r.tool, amount: Number(r.amount), currency: r.currency, recurrence: r.recurrence,
+  startDate: dayOf(r.start_date), endDate: r.end_date ? dayOf(r.end_date) : null, projectId: r.project_id, notes: r.notes,
+  createdAt: new Date(r.created_at).toISOString(), updatedAt: new Date(r.updated_at).toISOString()
+});
+
+/** null = sem banco configurado. */
+export async function listLedgerEntries(ownerId: string): Promise<LedgerRow[] | null> {
+  const p = getPool();
+  if (!p) return null;
+  await ensureLedgerSchema(p);
+  const res = await p.query('SELECT * FROM "public"."ledger_entry" WHERE owner_id = $1 ORDER BY start_date DESC, created_at DESC', [ownerId]);
+  return res.rows.map(mapLedgerRow);
+}
+
+export type LedgerWrite = Omit<LedgerRow, 'id' | 'createdAt' | 'updatedAt'>;
+
+export async function createLedgerEntry(ownerId: string, id: string, v: LedgerWrite): Promise<LedgerRow> {
+  const p = getPool();
+  if (!p) throw new Error('Banco de dados indisponível.');
+  await ensureLedgerSchema(p);
+  const res = await p.query(
+    `INSERT INTO "public"."ledger_entry" (id, owner_id, kind, name, tool, amount, currency, recurrence, start_date, end_date, project_id, notes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    [id, ownerId, v.kind, v.name, v.tool, v.amount, v.currency, v.recurrence, v.startDate, v.endDate, v.projectId, v.notes]
+  );
+  return mapLedgerRow(res.rows[0]);
+}
+
+/** Só altera se o lançamento for do dono; devolve null se não existir/não for dele. */
+export async function updateLedgerEntry(ownerId: string, id: string, v: LedgerWrite): Promise<LedgerRow | null> {
+  const p = getPool();
+  if (!p) throw new Error('Banco de dados indisponível.');
+  await ensureLedgerSchema(p);
+  const res = await p.query(
+    `UPDATE "public"."ledger_entry"
+        SET kind=$3, name=$4, tool=$5, amount=$6, currency=$7, recurrence=$8, start_date=$9, end_date=$10, project_id=$11, notes=$12, updated_at=NOW()
+      WHERE id=$1 AND owner_id=$2 RETURNING *`,
+    [id, ownerId, v.kind, v.name, v.tool, v.amount, v.currency, v.recurrence, v.startDate, v.endDate, v.projectId, v.notes]
+  );
+  return res.rows[0] ? mapLedgerRow(res.rows[0]) : null;
+}
+
+export async function deleteLedgerEntry(ownerId: string, id: string): Promise<boolean> {
+  const p = getPool();
+  if (!p) throw new Error('Banco de dados indisponível.');
+  await ensureLedgerSchema(p);
+  const res = await p.query('DELETE FROM "public"."ledger_entry" WHERE id = $1 AND owner_id = $2', [id, ownerId]);
+  return (res.rowCount ?? 0) > 0;
+}
