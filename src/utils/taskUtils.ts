@@ -1,4 +1,4 @@
-import { TaskPriority, ProjectColumn } from '@/types';
+import { TaskPriority, ProjectColumn, Project, Task } from '@/types';
 import { isDoneColumn } from './columnUtils';
 
 /**
@@ -57,3 +57,32 @@ export function getPriorityLabel(priority: TaskPriority): string {
 export function shouldAutoCompleteTask(column?: ProjectColumn | null): boolean {
   return isDoneColumn(column);
 }
+
+
+export interface AssignableUser {
+  id: string;
+  name: string;
+}
+
+/** Quem pode receber uma atividade: dono do projeto + membros (sem duplicados; visualizadores ficam de fora). */
+export function getAssignableUsers(project: Pick<Project, 'ownerId' | 'ownerName' | 'members'> | null | undefined): AssignableUser[] {
+  if (!project) return [];
+  const users = new Map<string, AssignableUser>();
+  if (project.ownerId) users.set(project.ownerId, { id: project.ownerId, name: project.ownerName || 'Dono do projeto' });
+  for (const m of project.members ?? []) {
+    if (m.role === 'viewer' || users.has(m.userId)) continue;
+    users.set(m.userId, { id: m.userId, name: m.userName || m.userEmail || 'Membro' });
+  }
+  return [...users.values()];
+}
+
+export type AssigneeFilter = 'TODOS' | 'MINHAS' | 'SEM_RESPONSAVEL';
+
+export function matchesAssignee(task: Pick<Task, 'assigneeId'>, filter: AssigneeFilter, userId?: string | null): boolean {
+  if (filter === 'MINHAS') return Boolean(userId) && task.assigneeId === userId;
+  if (filter === 'SEM_RESPONSAVEL') return !task.assigneeId;
+  return true;
+}
+
+/** Primeiro nome para exibir em cards compactos. */
+export const firstName = (name?: string | null): string => (name ? name.trim().split(/\s+/)[0] : '');

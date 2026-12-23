@@ -23,6 +23,7 @@ import { TaskModal } from './TaskModal';
 import { ColumnModal } from './NewColumnModal';
 import { SyncModal } from '@/components/sync/SyncModal';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
+import { firstName } from '@/utils/taskUtils';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { useIsMobile } from '@/utils/useIsMobile';
 
@@ -130,9 +131,15 @@ const KanbanTaskCard = React.memo<KanbanTaskCardProps>(({
         ) : (
           <span></span>
         )}
-        <span className="text-[10px] text-slate-400">
-          {task.createdByName ? task.createdByName.split(' ')[0] : 'Autor'}
-        </span>
+        {task.assigneeId ? (
+          <span className="text-[10px] text-indigo-300 font-medium" title={`Responsável: ${task.assigneeName || ''}`}>
+            @{firstName(task.assigneeName) || 'responsável'}
+          </span>
+        ) : (
+          <span className="text-[10px] text-slate-400">
+            {task.createdByName ? task.createdByName.split(' ')[0] : 'Autor'}
+          </span>
+        )}
       </div>
 
       {isMobile && !isReadOnly && columnsList.length > 1 && onQuickMoveTask && (

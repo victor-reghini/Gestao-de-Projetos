@@ -157,6 +157,12 @@ export interface Task {
   concluded?: boolean;
   dueDate?: string | null;
   assigneeId?: string | null;
+  /** Nome do responsável (denormalizado para exibição sem consultar membros). */
+  assigneeName?: string | null;
+  /** Como a atividade foi resolvida (preenchido ao concluir). */
+  resolutionNote?: string;
+  /** Quando foi arquivada (ISO). Atividades arquivadas saem do quadro e das métricas. */
+  archivedAt?: string | null;
   createdById: string;
   createdByName?: string;
   createdAt: string;

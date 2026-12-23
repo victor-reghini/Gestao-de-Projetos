@@ -453,6 +453,9 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
           position,
           dueDate: body.dueDate || null,
           concluded: Boolean(body.concluded),
+          assigneeId: body.assigneeId || null,
+          assigneeName: body.assigneeName || null,
+          resolutionNote: body.resolutionNote || '',
           createdById: user.id,
           createdByName: user.name,
           createdAt: now,
@@ -514,6 +517,10 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
           position: typeof body.position === 'number' ? body.position : existingTask.position,
           concluded: body.concluded !== undefined ? Boolean(body.concluded) : existingTask.concluded,
           dueDate: body.dueDate !== undefined ? body.dueDate : existingTask.dueDate,
+          assigneeId: body.assigneeId !== undefined ? (body.assigneeId || null) : existingTask.assigneeId,
+          assigneeName: body.assigneeName !== undefined ? (body.assigneeName || null) : existingTask.assigneeName,
+          resolutionNote: body.resolutionNote !== undefined ? String(body.resolutionNote) : existingTask.resolutionNote,
+          archivedAt: body.archived !== undefined ? (body.archived ? (existingTask.archivedAt || new Date().toISOString()) : null) : existingTask.archivedAt,
           updatedAt: new Date().toISOString()
         };
 
@@ -909,6 +916,9 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
             position,
             dueDate: body.dueDate || null,
             concluded: Boolean(body.concluded),
+            assigneeId: body.assigneeId || null,
+            assigneeName: body.assigneeName || null,
+            resolutionNote: body.resolutionNote || '',
             createdById: user.id,
             createdByName: user.name,
             createdAt: now,

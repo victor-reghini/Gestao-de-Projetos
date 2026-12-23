@@ -174,6 +174,10 @@ CREATE TABLE IF NOT EXISTS "public"."task" (
   "title" text NOT NULL,
   "updated_at" timestamp with time zone,
   "concluded" boolean DEFAULT false,
+  "assignee_id" text,
+  "assignee_name" text,
+  "resolution_note" text,
+  "archived_at" timestamp with time zone,
   CONSTRAINT "task_pkey" PRIMARY KEY (id)
 );
 
@@ -183,6 +187,10 @@ ALTER TABLE "public"."user" ADD COLUMN IF NOT EXISTS api_token TEXT UNIQUE;
 ALTER TABLE "public"."user" ADD COLUMN IF NOT EXISTS api_token_hash TEXT UNIQUE;
 ALTER TABLE "public"."project_column" ADD COLUMN IF NOT EXISTS auto_complete BOOLEAN DEFAULT FALSE;
 ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS concluded BOOLEAN DEFAULT FALSE;
+ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_name TEXT;
+ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS resolution_note TEXT;
+ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS "public"."system_setting" (
   id TEXT PRIMARY KEY,
   theme TEXT NOT NULL DEFAULT 'dark',
