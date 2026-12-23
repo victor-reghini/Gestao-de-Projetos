@@ -68,7 +68,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   const [isSuperUser, setIsSuperUser] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Carrega configurações do sistema do Cloud SQL
+  // Carrega configurações do sistema do banco
   const reloadSettings = useCallback(async () => {
     try {
       const loaded = await SystemSettingsService.loadSettings();

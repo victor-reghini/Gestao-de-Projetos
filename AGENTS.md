@@ -39,130 +39,82 @@ Command output is condensed to save 60-90% LLM context window tokens while prese
 # 🚀 Contexto Completo da Aplicação (Gestão de Projetos)
 
 ## 📌 Visão Geral da Arquitetura
-Hub de desenvolvimento ágil para centralizar projetos, ideias, quadros Kanban, documentação Markdown/Mermaid e API pública REST v1 para sugestões e reporte de bugs da comunidade.
-- **Frontend:** React 18, Vite, TypeScript, Vanilla CSS (Glassmorphism, variáveis HSL, fontes Inter/Outfit).
-- **Backend Serverless:** Netlify Functions (`netlify/functions/api.ts`) e Vite dev proxy expondo `/api/v1/...`.
-- **Persistência Relacional & Real-Time:**
-  1. `Google Cloud SQL (PostgreSQL)`: Persistência relacional direta via pool PostgreSQL (`src/services/server/cloudSqlDb.ts`), instância `gestao-projetos-ea44c-instance` (host via `PGHOST` no `.env`).
-  2. `Firebase Realtime Database`: Sincronização ao vivo via WebSockets entre navegadores e abas ativas (`projects/{id}`).
-  3. `LocalStorage`: Inicialização instantânea (0ms) e cache resiliente com fila de sincronização offline (`gestao_offline_sync_queue`).
-  *(Nota: Firestore foi descontinuado em prol da combinação Cloud SQL PostgreSQL + Realtime Database).*
-- **Autenticação:** Firebase Auth (Email/Senha, Google) + Modo Demo/Offline instantâneo.
-- **Storage:** Firebase Storage (fotos de perfil em `avatars/`, prints de bugs em `bug-reports/`) com fallback automático para Base64 Data URL.
+Hub de desenvolvimento ágil para centralizar projetos, ideias, quadros Kanban, documentação Markdown/Mermaid, painel financeiro e API REST v1.
+- **Frontend:** React 18, Vite, TypeScript, CSS próprio orientado a *tokens* (`src/index.css`: tema escuro em `:root`, claro em `[data-theme="light"]`; sem hexadecimal/`rgba()` fixos fora dos blocos de tokens, o teste `theme.test.ts` falha se houver).
+- **Backend serverless:** Netlify Function `netlify/functions/api.ts` → `src/services/server/apiHandler.ts` (o proxy do Vite expõe o mesmo `/api/v1/...` em desenvolvimento).
+- **Banco:** **Neon (PostgreSQL)** via `pg` (`src/services/server/cloudSqlDb.ts`; o nome do arquivo e dos `cloudsql*` é histórico, hoje tudo fala com o Neon). O schema é criado/atualizado sozinho (`ensureSchema` e funções `ensure*Schema`) e está espelhado em `scripts/neon_schema.sql` (`npm run db:schema`).
+- **Cache local:** `localStorage` criptografado (`storageCrypto.ts`) para abrir instantâneo, com fila offline (`gestao_offline_sync_queue`) e sincronização entre abas via `BroadcastChannel` (`realtimeSyncService.ts`). Não há Realtime Database nem WebSocket.
+- **Firebase:** apenas **Authentication** (e-mail/senha, Google) e **Storage** (avatares, prints de bugs, anexos). Veja `FIREBASE_RULES.md` e `storage.rules`.
+- **Modo demonstração:** sem login, tudo fica local no navegador (a API recusa gravações sem identidade); precisa continuar funcionando.
+
+## 🔐 Identidade e segredos
+- A API só confia em **ID token do Firebase verificado no servidor** (`X-Firebase-Token`, exige `FIREBASE_PROJECT_ID`) ou em **token de API do usuário** (`Authorization: Bearer gp_…` / `X-Api-Token`). `X-User-Id`, `userId` na URL e `requestingUserId` no corpo são ignorados (`src/services/server/access.ts`).
+- Rotas financeiras (`/api/v1/integrations/*`, `/api/v1/ledger/*`) aceitam **só login Firebase** (`requester.via === 'firebase'`): token de API não vale, é para automação.
+- Tokens de integrações (Stripe, Hostinger, Netlify) ficam **cifrados** (AES-256-GCM, `secretBox.ts`) em `integration_credential`; a chave vem de `INTEGRATIONS_SECRET` (ou, sem ela, é derivada de `DATABASE_URL`). O segredo nunca volta ao navegador nem aparece em mensagem de erro. Use tokens somente leitura.
+- Nunca commitar chaves: o GitHub bloqueia o push (push protection). Em testes, monte chaves falsas em tempo de execução (veja `fakeKey` em `src/test/integrations*.test.ts`).
+- Variáveis (Netlify → Environment variables; modelo em `.env.example`): `DATABASE_URL` (e `DATABASE_URL_UNPOOLED`), `FIREBASE_PROJECT_ID`, `INTEGRATIONS_SECRET`, `VITE_FIREBASE_*`.
 
 ---
 
 ## 🗂️ Mapa de Arquivos & Estrutura Chave
 ```
-├── netlify/
-│   └── functions/api.ts          # API REST v1 (/api/v1/projects/:slug/... e /api/v1/cloudsql/...)
+├── netlify/functions/api.ts       # Entrada da API (delegando ao apiHandler)
+├── scripts/                       # neon_schema.sql (schema) e apply-schema.mjs (aplica no Neon)
 ├── src/
-│   ├── types/index.ts            # Tipos centrais (Project, Task, Column, Idea, Doc, Bug, Suggestion)
+│   ├── types/                     # index.ts (domínio), integrations.ts, ledger.ts
+│   ├── data/                      # projectCatalog.ts (importação do GitHub), integrationProviders.ts
+│   ├── utils/                     # dashboardMetrics.ts, ledger.ts, color.ts (tema), taskUtils.ts, portfolioUtils.ts...
 │   ├── services/
-│   │   ├── firebase.ts           # Inicialização segura do Firebase (Auth, RTDB, Storage)
-│   │   ├── dbService.ts          # Camada unificada de dados (CRUD Projetos, Tasks, Ideias, Docs, Bugs)
-│   │   ├── cloudSqlService.ts    # Cliente HTTP para endpoints do Cloud SQL PostgreSQL
-│   │   ├── realtimeSyncService.ts# Live sync WebSocket, validação de paridade e fila offline
-│   │   └── server/
-│   │       └── cloudSqlDb.ts     # Acesso direto ao PostgreSQL (Pool, consultas, UPSERTs e integridade FK)
-│   ├── context/
-│   │   └── AuthContext.tsx       # Estado de autenticação, login, registro, logout, modo demo
-│   ├── components/
-│   │   ├── kanban/KanbanBoard.tsx# Drag-and-drop, colunas e cards de tarefas
-│   │   ├── feedback/             # Abas de BugsTab e SuggestionsTab
-│   │   ├── documents/            # Visualizador/Editor Markdown + diagramas Mermaid interativos
-│   │   └── layout/AppLayout.tsx  # Navegação, sidebar colapsável e header
-│   └── pages/
-│       ├── DashboardPage.tsx     # Métricas, projetos recentes e progresso
-│       ├── projects/             # Listagem e ProjectDetailPage
-│       ├── ideas/IdeasPage.tsx   # Gestão de ideias e conversão para Projeto
-│       ├── public/               # Portal público (/p/:slug, /p/:slug/sugerir, /p/:slug/reportar-bug)
-│       └── auth/                 # LoginPage, RegisterPage, ProfilePage
+│   │   ├── dbService.ts           # Camada unificada de dados (local + servidor)
+│   │   ├── cloudSqlService.ts     # Cliente HTTP da API (/api/v1/cloudsql/*, cabeçalhos de identidade)
+│   │   ├── integrationService.ts, ledgerService.ts, appearanceService.ts, realtimeSyncService.ts, firebase.ts
+│   │   └── server/                # apiHandler.ts, access.ts (identidade/permissões), cloudSqlDb.ts (SQL), secretBox.ts,
+│   │                              # integrations/ (stripe.ts, hostinger.ts, netlify.ts, http.ts)
+│   ├── components/                # kanban/, charts/ (Donut, BarList, ColumnChart...), profile/ (Aparência, Integrações), layout/, sync/
+│   └── pages/                     # dashboard/ (DashboardPage, FinanceLive, LedgerPanel), portfolio/, activities/, projects/, ideas/, public/, auth/, admin/
 ```
 
 ---
 
 ## 📋 Entidades de Domínio (`src/types/index.ts`)
-- **Project:** `id`, `name`, `slug`, `description`, `visibility` (`PRIVATE` | `SHARED` | `PUBLIC`), `status` (`PLANNING` | `IN_PROGRESS` | `PAUSED` | `COMPLETED` | `ARCHIVED`), `ownerId`, `repository` (`url`, `provider`, `owner`, `name`, `defaultBranch`), `members`, `technologies`, `createdAt`, `updatedAt`.
-- **Task:** `id`, `projectId`, `columnId`, `title`, `description`, `priority` (`LOW` | `MEDIUM` | `HIGH` | `URGENT`), `position`, `dueDate`, `assigneeId`, `authorId`, `tags`, `createdAt`, `updatedAt`.
-- **ProjectColumn:** `id`, `projectId`, `name`, `key`, `position`, `color`.
-- **Idea:** `id`, `title`, `description`, `stage` (`NEW` | `IN_ANALYSIS` | `VALIDATED` | `ARCHIVED` | `CONVERTED`), `convertedProjectId`, `ownerId`.
-- **ProjectDocument:** `id`, `projectId`, `title`, `content` (Markdown + Mermaid), `type`, `isPublic`.
-- **Suggestion / BugReport:** `id`, `projectId`, `title`, `description`, `status`, `reporterName`, `reporterEmail`, `screenshotUrl`, `stepsToReproduce`.
+- **Project:** `id`, `name`, `slug`, `description`, `visibility` (`PRIVATE` | `SHARED` | `PUBLIC`), `status`, `ownerId`, `repository`, `members`, `technologies`, `techProfile` (ficha técnica: hospedagem, itens de infra com custo e certeza).
+- **Task:** `projectId`, `columnId`, `title`, `description`, `priority`, `position`, `dueDate`, `assigneeId`, `concluded`, `concludedAt` (hora do servidor, ver abaixo), `resolutionNote`, `attachments`, `archived`.
+- **ProjectColumn**, **Idea**, **ProjectDocument** (Markdown + Mermaid), **Suggestion / BugReport**.
+- **LedgerEntry** (`types/ledger.ts`): lançamento manual de custo ou receita (mensal, anual ou avulso).
+- **Integrações** (`types/integrations.ts`): resumo de Stripe, Hostinger e Netlify.
 
 ---
 
-## 📐 Regras de Isolamento de Colunas e Integridade Multi-Projeto
-1. **Unicidade e Escopo Estrito:**
-   - Cada coluna pertence exclusivamente ao seu projeto (`c.projectId`).
-   - Colunas com mesmo nome ou slug em projetos distintos (ex.: "Backlog", "Em Execução") são completamente independentes.
-   - IDs de colunas novas são prefixados com o projeto: `col_${projectId}_${slugify(name)}_${random}`.
-   - IDs de colunas padrão: `col_${projectId}_${key}` (ex.: `col_proj-1_backlog`).
-2. **De-duplicação Composta:**
-   - Todo mapeamento e rotina de de-duplicação (`deduplicateColumns`, `colMap`, etc.) utiliza a chave composta `${c.projectId}:${key || slugify(c.name)}`. Isso impede que colunas homônimas de projetos diferentes sejam mescladas ou sobrescritas.
-3. **Exclusão Escopada e Atômica:**
-   - `ColumnService.delete` e o endpoint `/api/v1/cloudsql/delete-column` executam a remoção com escopo duplo: `DELETE FROM project_column WHERE id = $1 AND project_id = $2`.
-   - Colunas de outros projetos não sofrem qualquer efeito mesmo que possuam IDs semelhantes ou nomes idênticos.
-4. **Proteção de Chave Estrangeira (`task_column_id_fkey`):**
-   - Ao excluir uma coluna, se houver `fallbackColumnId`, as tarefas são realocadas no PostgreSQL (`UPDATE task SET column_id = $1 WHERE column_id = $2 AND project_id = $3`) antes da remoção da coluna.
-   - Se não houver fallback, as tarefas vinculadas são removidas no PostgreSQL (`DELETE FROM task WHERE column_id = $1 AND project_id = $2`) antes da remoção da coluna, impedindo violações de Foreign Key.
-5. **Prevenção de Ressurreição de Colunas por Cache Local:**
-   - Em `ColumnService.getByProject`, quando o Cloud SQL responde com sucesso (`remoteCols.length > 0`), sua lista é considerada a fonte autoritativa de verdade (`deduplicateColumns(remoteCols)`). Não há merge com `localCols` obsoletas de outros navegadores.
-6. **Integridade em `persistTask`:**
-   - Antes de inserir tarefas no PostgreSQL, valida se `task.columnId` existe especificamente no projeto da tarefa (`WHERE id = $1 AND project_id = $2`). Se não existir, associa a uma coluna válida do projeto ou auto-cria no escopo do projeto.
+## 📐 Regras que não podem quebrar
+1. **Colunas por projeto:** cada coluna pertence a um projeto; de-duplicar sempre pela chave composta `${projectId}:${key || slugify(name)}`; excluir com escopo duplo (`id` e `project_id`); realocar ou apagar as tarefas antes de remover a coluna (FK `task_column_id_fkey`). IDs: `col_${projectId}_${key}`.
+2. **Servidor é a verdade:** com o banco respondendo, a lista dele é autoritativa (não mesclar com `localStorage` antigo, para não ressuscitar itens apagados).
+3. **`persistTask`:** valida que `columnId` existe no projeto da tarefa; senão usa uma coluna válida do projeto ou cria uma.
+4. **Data de conclusão:** `concluded_at` é definida **pelo servidor** ao concluir (`COALESCE` mantém a primeira), limpa ao reabrir; datas inválidas ou futuras viram "agora". O cliente nunca a escolhe.
+5. **Dono vem do token**, nunca do corpo da requisição. Editar/excluir o que é de outra pessoa responde 404/403.
+6. **Textos sensíveis** (`:::sensivel … :::` e `[[sensivel: …]]`) são removidos pela API para quem não é dono/membro. Anexos e ficha técnica também só saem para dono/membros.
+7. **Moedas** nunca são somadas entre si (dashboard e registro manual).
 
 ---
 
-## 🌐 Endpoints da API REST v1 (`netlify/functions/api.ts` & Vite Proxy)
-Rate limit: 60 req/min por IP. Respostas padronizadas JSON:
-- `GET /api/v1/projects/:slug` - Detalhes públicos do projeto e roadmap.
-- `GET /api/v1/projects/:slug/suggestions` - Listar sugestões públicas.
-- `POST /api/v1/projects/:slug/suggestions` - Criar sugestão externa.
-- `GET /api/v1/projects/:slug/bugs` - Listar bugs públicos.
-- `POST /api/v1/projects/:slug/bugs` - Criar reporte de bug externo.
-- `GET /api/v1/projects/:slug/docs` - Obter documentação pública e diagramas.
-- `GET /api/v1/cloudsql/fetch-all` - Carregar snapshot relacional completo.
-- `POST /api/v1/cloudsql/sync-all` - Persistência relacional em lote no PostgreSQL.
-- `POST /api/v1/cloudsql/sync-task` | `sync-column` | `sync-project` - Operações individuais atômicas.
-- `POST /api/v1/cloudsql/delete-task` | `delete-column` | `delete-project` - Exclusões escopadas.
+## 🌐 API REST v1 (`/api/v1`, rate limit 60 req/min por IP, JSON)
+**Pública** (projetos não privados): `GET /projects/:slug`, `GET|POST /projects/:slug/suggestions`, `GET|POST /projects/:slug/bugs`, `GET /projects/:slug/docs`, `GET /users/:id/public`.
+**Com identidade verificada:**
+- `GET|POST|PUT|PATCH /tasks…` (atividades via token de API; `PUT /tasks/:id` com `{"concluded":true,"resolutionNote":"…"}` conclui), `GET|POST /user/api-token`.
+- `/cloudsql/*` (nome histórico; é o Neon): `status`, `fetch-all`, `sync-all`, `sync-task|column|project|idea|document|suggestion|bug|user`, `delete-task|column|project`, `system-settings`.
+- `/integrations` (`GET`), `/integrations/save`, `/integrations/remove`, `/integrations/data` — só login Firebase.
+- `/ledger` (`GET`, `POST`), `/ledger/:id` (`PUT`, `DELETE`) — só login Firebase.
+Detalhes e tabela de permissões no `README.md`.
 
 ---
 
-## 🛡️ Referência Rápida de Regras Firebase (Console)
-Regras prontas para copiar/colar caso configure instâncias novas no Firebase Console:
-
-### 1. Firebase Storage
-```javascript
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /avatars/{file} { allow read: if true; allow write: if request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*'); }
-    match /bug-reports/{file} { allow read: if true; allow write: if request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*'); }
-    match /{all=**} { allow read: if true; allow write: if request.auth != null; }
-  }
-}
-```
-
-### 2. Realtime Database
-```json
-{
-  "rules": {
-    ".read": true,
-    ".write": true,
-    "projects": {
-      "$projectId": {
-        "tasks": { ".indexOn": ["columnId", "position", "updatedAt"] },
-        "columns": { ".indexOn": ["position"] }
-      }
-    }
-  }
-}
-```
+## 🛡️ Firebase
+Regras do Storage em `storage.rules` (publicar: `npx firebase-tools@13 deploy --only storage`), emuladores e passo a passo em `FIREBASE_RULES.md`. Não use Realtime Database: se existir no console, deixe `".read": false, ".write": false`.
 
 ---
 
-## 🔧 Comandos de Teste, Debug e Build
-- **Testes Unitários e Integração:** `rtk npm test` ou `rtk vitest run` (52 testes em 5 arquivos cobrindo regras de negócio, persistência e isolamento multi-projeto).
-- **Servidor Local Dev:** `rtk npm run dev` (porta padrão 3000 via Vite com proxy integrado para API e Cloud SQL).
-- **Validação de Tipos e Build:** `rtk npm run build` (executa `tsc -b && vite build`).
-- **Debugging & Fallback:** Se Firebase Storage falhar (`storage/unknown`), o sistema utiliza automaticamente fallback para Base64 Data URL, garantindo que uploads de avatar e screenshots nunca bloqueiem o usuário.
+## 🔧 Comandos
+- **Testes:** `rtk npm test` (`vitest run`, mais de 380 testes; os que usam Postgres real ficam pulados sem `ALLOW_LIVE_DB_TESTS=true DATABASE_URL=… npx vitest run src/test/db-identity.live.test.ts`).
+- **Tipos + build:** `rtk npx tsc -b` e `rtk npm run build` (`tsc -b && vite build`).
+- **Dev:** `rtk npm run dev` (porta 3000, proxy da API incluso). **Schema no Neon:** `npm run db:schema`.
+- **Fallback de upload:** se o Firebase Storage falhar (`storage/unknown`), avatares e prints caem para Data URL.
+- `GEMINI.md` é um link simbólico para este arquivo (lido por outra ferramenta): edite só o `AGENTS.md`.

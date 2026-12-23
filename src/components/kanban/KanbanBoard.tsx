@@ -452,7 +452,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
       setTasks(tList);
       setArchivedTasks(allList.filter(t => t.archivedAt));
 
-      // Validate sync with Realtime Database cache
+      // Confere o quadro local com o do servidor
       RealtimeSyncService.validateProjectSync(projectId, tList, cols).then(result => {
         if (!result.isValid && result.remoteTasks && result.remoteColumns) {
           if (result.remoteTasks.length > 0) setTasks(result.remoteTasks);
@@ -469,7 +469,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
   useEffect(() => {
     loadKanban();
 
-    // Subscribe to Realtime Database live updates for this project
+    // Atualizações ao vivo entre abas deste navegador (BroadcastChannel)
     const unsubscribeKanban = RealtimeSyncService.subscribeProjectKanban(
       projectId,
       ({ tasks: remoteTasks, columns: remoteCols }) => {

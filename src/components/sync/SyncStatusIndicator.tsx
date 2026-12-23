@@ -50,9 +50,9 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
   }, []);
 
   // Compute status color
-  // 🟢 Green: Cloud SQL connected & RTDB synced & no pending local changes
+  // 🟢 Green: banco (Neon) conectado, sincronizado e sem alterações locais pendentes
   // 🟡 Orange: Syncing in progress, slow connection, or pending local changes
-  // 🔴 Red: Cloud SQL disconnected, browser offline, or auth error
+  // 🔴 Red: banco desconectado, navegador offline ou erro de autenticação
   let statusType: 'green' | 'orange' | 'red' = 'green';
   let tooltip = 'Banco de Dados Sincronizado (NeonDB PostgreSQL)';
 
