@@ -550,6 +550,50 @@ export async function validateProjectPermission(
   }
 }
 
+/**
+ * Linha já existente (no banco) de uma tabela filha de projeto. null = não existe ou sem banco.
+ * Usado para que a permissão seja decidida pelo que está GRAVADO, e não pelo que o cliente diz no corpo.
+ */
+async function getExistingRowOwnership(
+  table: 'task' | 'project_column' | 'project_document' | 'suggestion' | 'bug_report',
+  id: string
+): Promise<{ projectId: string | null; createdById?: string | null; assigneeId?: string | null; authorUserId?: string | null } | null> {
+  const p = getPool();
+  if (!p) return null;
+  const cols: Record<string, string> = {
+    task: 'project_id, created_by_id, assignee_id',
+    project_column: 'project_id',
+    project_document: 'project_id',
+    suggestion: 'project_id, author_user_id',
+    bug_report: 'project_id, author_user_id'
+  };
+  try {
+    const res = await p.query(`SELECT ${cols[table]} FROM "public"."${table}" WHERE id = $1`, [id]);
+    if (res.rows.length === 0) return null;
+    const r = res.rows[0];
+    return { projectId: r.project_id ?? null, createdById: r.created_by_id, assigneeId: r.assignee_id, authorUserId: r.author_user_id };
+  } catch {
+    // coluna ainda inexistente (schema antigo): trata como inexistente, a validação do projeto continua valendo
+    return null;
+  }
+}
+
+/** Para colunas/documentos: o projeto informado E o projeto da linha que já existe precisam permitir a escrita. */
+async function validateChildWritePermission(
+  table: 'project_column' | 'project_document',
+  id: string,
+  projectId: string,
+  requestingUserId: string
+): Promise<{ allowed: boolean; reason?: string }> {
+  const perm = await validateProjectPermission(projectId, requestingUserId);
+  if (!perm.allowed) return perm;
+  const existing = await getExistingRowOwnership(table, id);
+  if (existing?.projectId && existing.projectId !== projectId) {
+    return validateProjectPermission(existing.projectId, requestingUserId);
+  }
+  return { allowed: true };
+}
+
 export async function validateTaskPermission(
   task: Task,
   requestingUserId?: string | null
@@ -561,38 +605,43 @@ export async function validateTaskPermission(
   const isSuper = await checkCloudSqlSuperUser(requestingUserId);
   if (isSuper) return { allowed: true };
 
-  if (task.createdById === requestingUserId || task.assigneeId === requestingUserId) {
-    return { allowed: true };
-  }
-
-  if (task.projectId) {
-    const projPerm = await validateProjectPermission(task.projectId, requestingUserId);
-    if (projPerm.allowed) return { allowed: true };
-  }
-
+  const denied = { allowed: false, reason: 'Acesso negado: você não tem permissão para alterar esta atividade.' };
   const p = getPool();
+
   if (!p) {
     const memTask = inMemoryTasks.get(task.id);
-    if (memTask && (memTask.createdById === requestingUserId || memTask.assigneeId === requestingUserId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: 'Acesso negado: você não tem permissão para alterar esta atividade.' };
+    if (memTask && (memTask.createdById === requestingUserId || memTask.assigneeId === requestingUserId)) return { allowed: true };
+    if (task.projectId) return validateProjectPermission(task.projectId, requestingUserId);
+    return denied;
   }
 
   try {
-    const taskRes = await p.query('SELECT project_id, created_by_id FROM "public"."task" WHERE id = $1', [task.id]);
-    if (taskRes.rows.length > 0) {
-      const row = taskRes.rows[0];
-      if (row.created_by_id === requestingUserId) {
+    const existing = await getExistingRowOwnership('task', task.id);
+    if (existing) {
+      // Atividade que já existe: vale quem criou, quem é o responsável (ambos lidos do BANCO) ou quem edita o projeto dela.
+      if (existing.createdById === requestingUserId || existing.assigneeId === requestingUserId) {
+        // mover para outro projeto exige permissão no destino também
+        if (task.projectId && task.projectId !== existing.projectId) {
+          const dest = await validateProjectPermission(task.projectId, requestingUserId);
+          if (!dest.allowed) return dest;
+        }
         return { allowed: true };
       }
-      if (row.project_id) {
-        const projPerm = await validateProjectPermission(row.project_id, requestingUserId);
-        if (projPerm.allowed) return { allowed: true };
+      if (existing.projectId) {
+        const cur = await validateProjectPermission(existing.projectId, requestingUserId);
+        if (!cur.allowed) return denied;
+        if (task.projectId && task.projectId !== existing.projectId) {
+          const dest = await validateProjectPermission(task.projectId, requestingUserId);
+          if (!dest.allowed) return dest;
+        }
+        return { allowed: true };
       }
+      return denied;
     }
 
-    return { allowed: false, reason: 'Acesso negado: você não tem permissão para alterar esta atividade.' };
+    // Atividade nova: só em projeto que o usuário pode editar.
+    if (!task.projectId) return denied;
+    return await validateProjectPermission(task.projectId, requestingUserId);
   } catch (err: any) {
     console.warn('[NeonDB] validateTaskPermission error:', err.message);
     return { allowed: false, reason: 'Erro na validação de permissão: ' + err.message };
@@ -735,6 +784,13 @@ export async function persistProject(project: Project, requestingUserId?: string
     if (!perm.allowed) {
       throw new Error(perm.reason || 'Acesso negado: você não tem permissão para alterar este projeto.');
     }
+    // Projeto novo: não dá para criar em nome de outra pessoa (a menos que seja superusuário).
+    const already = await p.query('SELECT 1 FROM "public"."project" WHERE id = $1', [project.id]);
+    if (already.rows.length === 0 && project.ownerId && project.ownerId !== requestingUserId) {
+      if (!(await checkCloudSqlSuperUser(requestingUserId))) {
+        throw new Error('Acesso negado: não é permitido criar projetos em nome de outro usuário.');
+      }
+    }
   }
 
   try {
@@ -808,7 +864,7 @@ export async function persistColumn(column: ProjectColumn, requestingUserId?: st
   if (!p) return;
 
   if (requestingUserId) {
-    const perm = await validateProjectPermission(column.projectId, requestingUserId);
+    const perm = await validateChildWritePermission('project_column', column.id, column.projectId, requestingUserId);
     if (!perm.allowed) {
       throw new Error(perm.reason || 'Acesso negado: você não tem permissão para alterar colunas deste projeto.');
     }
@@ -932,6 +988,10 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
     const perm = await validateTaskPermission(task, requestingUserId);
     if (!perm.allowed) {
       throw new Error(perm.reason || 'Acesso negado: você não tem permissão para alterar esta atividade.');
+    }
+    // Atividade nova: a autoria é de quem a criou (identidade verificada), não do que vier no corpo.
+    if (!(await getExistingRowOwnership('task', task.id)) && task.createdById !== requestingUserId && !(await checkCloudSqlSuperUser(requestingUserId))) {
+      task = { ...task, createdById: requestingUserId };
     }
   }
 
@@ -1131,7 +1191,7 @@ export async function persistDocument(doc: ProjectDocument, requestingUserId?: s
   if (!p) return;
 
   if (requestingUserId) {
-    const perm = await validateProjectPermission(doc.projectId, requestingUserId);
+    const perm = await validateChildWritePermission('project_document', doc.id, doc.projectId, requestingUserId);
     if (!perm.allowed) {
       throw new Error(perm.reason || 'Acesso negado: você não tem permissão para alterar documentos deste projeto.');
     }
@@ -1191,22 +1251,66 @@ export async function deleteCloudSqlDocument(docId: string, requestingUserId?: s
   }
 }
 
-export async function persistSuggestion(sug: Suggestion): Promise<void> {
+/**
+ * Sugestões e bugs podem ser enviados por qualquer pessoa (inclusive visitante) a um projeto não privado,
+ * mas só o time do projeto (dono/membro com edição/superusuário) altera ou muda o status de um item existente.
+ * Retorna true quando o solicitante é do time.
+ */
+async function resolveFeedbackWriteMode(
+  table: 'suggestion' | 'bug_report',
+  item: { id: string; projectId: string },
+  requestingUserId?: string | null
+): Promise<'team' | 'submit'> {
+  const p = getPool();
+  if (p) {
+    const proj = await p.query('SELECT visibility FROM "public"."project" WHERE id = $1', [item.projectId]);
+    if (proj.rows.length === 0) throw new Error('Projeto não encontrado.');
+    const isTeam = requestingUserId ? (await validateProjectPermission(item.projectId, requestingUserId)).allowed : false;
+    if (isTeam) {
+      const existing = await getExistingRowOwnership(table, item.id);
+      if (existing?.projectId && existing.projectId !== item.projectId) {
+        const cur = await validateProjectPermission(existing.projectId, requestingUserId);
+        if (!cur.allowed) throw new Error('Acesso negado: você não tem permissão para alterar este item.');
+      }
+      return 'team';
+    }
+    if (proj.rows[0].visibility === 'PRIVATE') throw new Error('Acesso negado: este projeto é privado.');
+  }
+  return 'submit';
+}
+
+async function assertCanDeleteFeedback(table: 'suggestion' | 'bug_report', id: string, requestingUserId?: string | null): Promise<void> {
+  if (!requestingUserId) throw new Error('Acesso negado: identificação do usuário obrigatória.');
+  const existing = await getExistingRowOwnership(table, id);
+  if (!existing) return;
+  if (existing.authorUserId && existing.authorUserId === requestingUserId) return;
+  if (existing.projectId && (await validateProjectPermission(existing.projectId, requestingUserId)).allowed) return;
+  throw new Error('Acesso negado: você não tem permissão para excluir este item.');
+}
+
+export async function persistSuggestion(sug: Suggestion, requestingUserId?: string | null): Promise<void> {
   const p = getPool();
   if (!p) return;
+
+  const mode = await resolveFeedbackWriteMode('suggestion', sug, requestingUserId);
+  if (mode === 'submit') {
+    // envio de visitante/usuário comum: só cria; autoria vem da identidade verificada e o status começa no padrão
+    sug = { ...sug, authorUserId: requestingUserId || null, status: 'ABERTO' as any };
+  }
+  const onConflict = mode === 'team' ? null : 'DO NOTHING';
 
   try {
     await p.query(
       `INSERT INTO "public"."suggestion" 
        (id, project_id, author_user_id, author_name, author_email, title, description, status, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       ON CONFLICT (id) DO UPDATE SET
+       ${onConflict ? 'ON CONFLICT (id) DO NOTHING' : `ON CONFLICT (id) DO UPDATE SET
          author_name = EXCLUDED.author_name,
          author_email = EXCLUDED.author_email,
          title = EXCLUDED.title,
          description = EXCLUDED.description,
          status = EXCLUDED.status,
-         updated_at = NOW()`,
+         updated_at = NOW()`}`,
       [
         sug.id,
         sug.projectId,
@@ -1227,9 +1331,10 @@ export async function persistSuggestion(sug: Suggestion): Promise<void> {
   }
 }
 
-export async function deleteCloudSqlSuggestion(sugId: string): Promise<void> {
+export async function deleteCloudSqlSuggestion(sugId: string, requestingUserId?: string | null): Promise<void> {
   const p = getPool();
   if (!p) return;
+  await assertCanDeleteFeedback('suggestion', sugId, requestingUserId);
   try {
     await p.query('DELETE FROM "public"."suggestion" WHERE id = $1', [sugId]);
   } catch (err) {
@@ -1237,16 +1342,22 @@ export async function deleteCloudSqlSuggestion(sugId: string): Promise<void> {
   }
 }
 
-export async function persistBugReport(bug: BugReport): Promise<void> {
+export async function persistBugReport(bug: BugReport, requestingUserId?: string | null): Promise<void> {
   const p = getPool();
   if (!p) return;
+
+  const mode = await resolveFeedbackWriteMode('bug_report', bug, requestingUserId);
+  if (mode === 'submit') {
+    bug = { ...bug, authorUserId: requestingUserId || null, status: 'ABERTO' as any };
+  }
+  const insertOnly = mode !== 'team';
 
   try {
     await p.query(
       `INSERT INTO "public"."bug_report" 
        (id, project_id, author_user_id, author_name, author_email, title, description, severity, status, environment, steps_to_reproduce, expected_behavior, observed_behavior, image_url, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       ON CONFLICT (id) DO UPDATE SET
+       ${insertOnly ? 'ON CONFLICT (id) DO NOTHING' : `ON CONFLICT (id) DO UPDATE SET
          author_name = EXCLUDED.author_name,
          author_email = EXCLUDED.author_email,
          title = EXCLUDED.title,
@@ -1258,7 +1369,7 @@ export async function persistBugReport(bug: BugReport): Promise<void> {
          expected_behavior = EXCLUDED.expected_behavior,
          observed_behavior = EXCLUDED.observed_behavior,
          image_url = EXCLUDED.image_url,
-         updated_at = NOW()`,
+         updated_at = NOW()`}`,
       [
         bug.id,
         bug.projectId,
@@ -1285,9 +1396,10 @@ export async function persistBugReport(bug: BugReport): Promise<void> {
   }
 }
 
-export async function deleteCloudSqlBugReport(bugId: string): Promise<void> {
+export async function deleteCloudSqlBugReport(bugId: string, requestingUserId?: string | null): Promise<void> {
   const p = getPool();
   if (!p) return;
+  await assertCanDeleteFeedback('bug_report', bugId, requestingUserId);
   try {
     await p.query('DELETE FROM "public"."bug_report" WHERE id = $1', [bugId]);
   } catch (err) {
@@ -1948,8 +2060,9 @@ export async function getUserByApiToken(token: string): Promise<{ id: string; na
   const cleanToken = token.trim();
   if (!cleanToken) return null;
 
-  // Fallback demo/test token support
-  if (cleanToken === 'gp_live_demo_token_123' || cleanToken.startsWith('gp_test_')) {
+  // Tokens de demonstração/teste: SÓ funcionam sem banco real (desenvolvimento local e testes).
+  // Com o banco configurado (produção) eles são ignorados: o código-fonte é público e qualquer um os conheceria.
+  if (!getPool() && (cleanToken === 'gp_live_demo_token_123' || cleanToken.startsWith('gp_test_'))) {
     return {
       id: 'demo-user-123',
       name: 'Victor Reghini',

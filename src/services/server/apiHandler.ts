@@ -39,7 +39,8 @@ import {
   fetchPublicProfile
 } from './cloudSqlDb';
 import { toPublicProfileDto } from '../../utils/publicProfile';
-import { redactResponseBody, verifyFirebaseIdToken } from './sensitiveAccess';
+import { redactResponseBody } from './sensitiveAccess';
+import { resolveRequester, getProjectAccess, toPublicProject, stripAuthorPII, buildAccessMap, filterByAccess, filterSyncPayload, type Requester } from './access';
 import { mayContainSensitive } from '../../utils/sensitive';
 import { sanitizeAttachments } from '../../utils/attachments';
 import { Project, Task, TaskPriority, BugReport } from '../../types';
@@ -182,7 +183,7 @@ function slugify(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiResponse> {
+async function handleApiRequestCore(opts: ApiRequestOptions, requester: Requester | null): Promise<ApiResponse> {
   const { method, headers, rawBody } = opts;
   const httpMethod = (method || 'GET').toUpperCase();
 
@@ -233,7 +234,10 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
   }
 
   const queryParams = opts.queryParams || {};
-  const rawUserIdHeader = getHeader(headers, 'x-user-id');
+  // Identidade VERIFICADA (ID token do Firebase ou token de API). X-User-Id, userId na query/corpo etc. não valem.
+  const requesterId = requester?.id;
+  const notFound = (what = 'Recurso'): ApiResponse => ({ statusCode: 404, headers: corsHeaders, body: JSON.stringify({ success: false, error: `${what} não encontrado.` }) });
+  const unauthorized = (message = 'Entre com sua conta para continuar.'): ApiResponse => ({ statusCode: 401, headers: corsHeaders, body: JSON.stringify({ success: false, error: 'Não autorizado', message }) });
   const providedToken = extractToken(headers);
 
   // Authenticate token helper
@@ -325,60 +329,29 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
     // POST /api/v1/user/api-token
     // ----------------------------------------------------
     if (segments[0] === 'user' && segments[1] === 'api-token') {
-      const targetUserId = queryParams.userId || body.userId || rawUserIdHeader;
+      // O token de API é a chave da conta: só o próprio dono, logado de verdade, pode ver/gerar/revogar.
+      // (userId vindo da query/corpo é ignorado; um token de API não pode gerar outro token.)
+      if (!requester || requester.via !== 'firebase') {
+        return unauthorized('Entre com sua conta para gerenciar o token de API.');
+      }
+      const uid = requester.id;
 
       if (httpMethod === 'GET') {
-        if (!targetUserId && !providedToken) {
-          return {
-            statusCode: 400,
-            headers: corsHeaders,
-            body: JSON.stringify({ success: false, error: 'Parâmetro userId ou Token é obrigatório.' })
-          };
-        }
-
-        let uid = targetUserId;
-        if (!uid && providedToken) {
-          const u = await getUserByApiToken(providedToken);
-          if (u) uid = u.id;
-        }
-
-        const token = uid ? await getUserApiToken(uid) : null;
-        return {
-          statusCode: 200,
-          headers: corsHeaders,
-          body: JSON.stringify({ success: true, apiToken: token })
-        };
+        const token = await getUserApiToken(uid);
+        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, apiToken: token }) };
       }
 
       if (httpMethod === 'POST') {
-        const uid = targetUserId || body.userId;
-        if (!uid) {
-          return {
-            statusCode: 400,
-            headers: corsHeaders,
-            body: JSON.stringify({ success: false, error: 'Campo userId é obrigatório para gerar ou alterar o token.' })
-          };
-        }
-
         const action = body.action || 'generate';
         if (action === 'revoke') {
-          await revokeUserApiToken(uid, rawUserIdHeader || uid);
-          return {
-            statusCode: 200,
-            headers: corsHeaders,
-            body: JSON.stringify({ success: true, apiToken: null, message: 'Token de API revogado com sucesso.' })
-          };
+          await revokeUserApiToken(uid, uid);
+          return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, apiToken: null, message: 'Token de API revogado com sucesso.' }) };
         }
-
-        const newToken = await generateUserApiToken(uid, rawUserIdHeader || uid);
+        const newToken = await generateUserApiToken(uid, uid);
         return {
           statusCode: 200,
           headers: corsHeaders,
-          body: JSON.stringify({
-            success: true,
-            apiToken: newToken,
-            message: 'Novo Token de API fixo gerado com sucesso.'
-          })
+          body: JSON.stringify({ success: true, apiToken: newToken, message: 'Novo Token de API fixo gerado com sucesso.' })
         };
       }
     }
@@ -647,13 +620,10 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
 
       // GET /api/v1/projects -> Listar projetos (públicos ou do usuário com token)
       if (!slugOrId && httpMethod === 'GET') {
-        let targetUser = queryParams.userId || rawUserIdHeader;
-        if (providedToken) {
-          const authUser = await getUserByApiToken(providedToken);
-          if (authUser) targetUser = authUser.id;
-        }
-
-        const projects = await fetchCloudSqlProjects(targetUser);
+        // Logado: os projetos dele. Visitante: apenas os PÚBLICOS, sem membros nem ficha técnica.
+        const projects = requesterId
+          ? await fetchCloudSqlProjects(requesterId)
+          : ((await fetchCloudSqlProjects()) || []).filter(pr => pr.visibility === 'PUBLIC').map(toPublicProject);
         const data = (projects && projects.length > 0) ? projects : defaultFallbackProjects;
         return {
           statusCode: 200,
@@ -743,12 +713,13 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
         if (!subResource && httpMethod === 'GET') {
           const proj = (await fetchCloudSqlProjectByIdOrSlug(slugOrId)) || defaultFallbackProjects.find(p => p.slug === slugOrId || p.id === slugOrId);
           if (proj) {
+            const access = await getProjectAccess(proj as Project, requester);
+            if (access === 'none') return notFound(`Projeto '${slugOrId}'`);
             // A ficha técnica (hospedagem e custos) é de uso interno e nunca sai na API pública.
             const { techProfile: _internalTechProfile, ...projWithoutProfile } = proj as Project;
-            const publicProj = {
-              ...projWithoutProfile,
-              links: (proj.links || []).filter((l: any) => !l.isPrivate)
-            };
+            const publicProj = access === 'full'
+              ? { ...projWithoutProfile, links: (proj.links || []).filter((l: any) => !l.isPrivate) }
+              : toPublicProject(proj as Project);
             return {
               statusCode: 200,
               headers: corsHeaders,
@@ -870,7 +841,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
         // Route: GET /api/v1/projects/:slugOrId/tasks
         if (subResource === 'tasks' && httpMethod === 'GET') {
           const proj = await fetchCloudSqlProjectByIdOrSlug(slugOrId);
-          if (!proj) {
+          if (!proj || (await getProjectAccess(proj, requester)) === 'none') {
             return {
               statusCode: 404,
               headers: corsHeaders,
@@ -981,7 +952,10 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
         if (subResource === 'suggestions') {
           if (httpMethod === 'GET') {
             const proj = await fetchCloudSqlProjectByIdOrSlug(slugOrId);
-            const sugs = proj ? await fetchCloudSqlSuggestions(proj.id) : [];
+            const access = proj ? await getProjectAccess(proj, requester) : 'public';
+            if (proj && access === 'none') return notFound(`Projeto '${slugOrId}'`);
+            const rawSugs = proj ? await fetchCloudSqlSuggestions(proj.id) : [];
+            const sugs = access === 'full' ? rawSugs : rawSugs && stripAuthorPII(rawSugs);
             return {
               statusCode: 200,
               headers: corsHeaders,
@@ -1038,7 +1012,10 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
         if (subResource === 'bugs') {
           if (httpMethod === 'GET') {
             const proj = await fetchCloudSqlProjectByIdOrSlug(slugOrId);
-            const bugs = proj ? await fetchCloudSqlBugs(proj.id) : [];
+            const access = proj ? await getProjectAccess(proj, requester) : 'public';
+            if (proj && access === 'none') return notFound(`Projeto '${slugOrId}'`);
+            const rawBugs = proj ? await fetchCloudSqlBugs(proj.id) : [];
+            const bugs = access === 'full' ? rawBugs : rawBugs && stripAuthorPII(rawBugs);
             return {
               statusCode: 200,
               headers: corsHeaders,
@@ -1096,6 +1073,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
         // Route: GET /api/v1/projects/:slug/docs
         if (subResource === 'docs' && httpMethod === 'GET') {
           const proj = await fetchCloudSqlProjectByIdOrSlug(slugOrId);
+          if (proj && (await getProjectAccess(proj, requester)) === 'none') return notFound(`Projeto '${slugOrId}'`);
           const docs = proj ? await fetchCloudSqlDocuments(proj.id) : [];
           return {
             statusCode: 200,
@@ -1115,21 +1093,21 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
     // ----------------------------------------------------
     if (segments[0] === 'cloudsql') {
       const action = segments[1];
-      const requestingUserId = (rawUserIdHeader || body?.requestingUserId || queryParams.userId) as string | undefined;
+      // Quem chama é só quem provou ser (token). Nada de userId/requestingUserId vindo do cliente.
+      const requestingUserId = requesterId;
+      const dbDown = () => ({ statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) });
+      const ok = (data: unknown) => ({ statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data }) });
+      const okEmpty = { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
 
-      // Mutation actions require user identification
+      // Todo POST (exceto o envio de sugestão/bug, que é aberto a visitantes em projetos não privados) exige identidade verificada.
       const isPublicFeedback = action === 'sync-suggestion' || action === 'sync-bug';
-      if (!isPublicFeedback && httpMethod === 'POST' && !requestingUserId) {
-        return {
-          statusCode: 401,
-          headers: corsHeaders,
-          body: JSON.stringify({
-            success: false,
-            error: 'Não autorizado',
-            message: 'Acesso negado: identificação do usuário obrigatória para sincronização relacional.'
-          })
-        };
+      if (!isPublicFeedback && httpMethod === 'POST' && !requester) {
+        return unauthorized('Entre com sua conta para salvar alterações.');
       }
+
+      // Nível de acesso a cada projeto, para filtrar o que sai nas leituras.
+      const accessMap = async () => buildAccessMap((await fetchCloudSqlProjects()) || [], requester);
+      const stripFeedback = <T extends { authorEmail?: string | null }>(it: T, level: string): T => (level === 'full' ? it : { ...it, authorEmail: null });
 
       if (action === 'status' && httpMethod === 'GET') {
         const status = await testCloudSqlConnection();
@@ -1138,156 +1116,155 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
 
       if (action === 'sync-task' && httpMethod === 'POST') {
         await persistTask(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'sync-column' && httpMethod === 'POST') {
         await persistColumn(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'sync-project' && httpMethod === 'POST') {
         await persistProject(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'sync-idea' && httpMethod === 'POST') {
         await persistIdea(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'sync-document' && httpMethod === 'POST') {
         await persistDocument(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'sync-suggestion' && httpMethod === 'POST') {
-        await persistSuggestion(body);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        await persistSuggestion(body, requestingUserId);
+        return okEmpty;
       }
 
       if (action === 'sync-bug' && httpMethod === 'POST') {
-        await persistBugReport(body);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        await persistBugReport(body, requestingUserId);
+        return okEmpty;
       }
 
       if (action === 'delete-task' && httpMethod === 'POST') {
         if (body.taskId) await deleteCloudSqlTask(body.taskId, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'delete-column' && httpMethod === 'POST') {
         if (body.columnId) await deleteCloudSqlColumn(body.columnId, body.projectId, body.fallbackColumnId, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'delete-project' && httpMethod === 'POST') {
         if (body.projectId) await deleteCloudSqlProject(body.projectId, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'delete-idea' && httpMethod === 'POST') {
         if (body.ideaId) await deleteCloudSqlIdea(body.ideaId, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'delete-document' && httpMethod === 'POST') {
         if (body.docId) await deleteCloudSqlDocument(body.docId, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        return okEmpty;
       }
 
       if (action === 'delete-suggestion' && httpMethod === 'POST') {
-        if (body.sugId) await deleteCloudSqlSuggestion(body.sugId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        if (body.sugId) await deleteCloudSqlSuggestion(body.sugId, requestingUserId);
+        return okEmpty;
       }
 
       if (action === 'delete-bug' && httpMethod === 'POST') {
-        if (body.bugId) await deleteCloudSqlBugReport(body.bugId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true }) };
+        if (body.bugId) await deleteCloudSqlBugReport(body.bugId, requestingUserId);
+        return okEmpty;
       }
 
       if (action === 'sync-all' && httpMethod === 'POST') {
-        const result = await syncAllToCloudSql(body, requestingUserId);
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify(result) };
+        // Só entra o que a pessoa pode gravar; o resto é descartado (e contado na mensagem).
+        const { data: allowed, dropped } = await filterSyncPayload(body || {}, requester!.id);
+        const result = await syncAllToCloudSql(allowed, requestingUserId);
+        const message = dropped > 0 ? `${result.message} (${dropped} item(ns) ignorado(s) por falta de permissão.)` : result.message;
+        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ ...result, message, ignored: dropped }) };
       }
 
       if (action === 'projects' && httpMethod === 'GET') {
         const idOrSlug = segments[2] || queryParams.id;
         if (idOrSlug) {
           const project = await fetchCloudSqlProjectByIdOrSlug(idOrSlug);
-          if (!project) {
+          const level = project ? await getProjectAccess(project, requester) : 'none';
+          if (!project || level === 'none') {
             return { statusCode: 404, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Projeto não encontrado' }) };
           }
-          return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: project }) };
+          return ok(level === 'full' ? project : toPublicProject(project));
         }
-        const userId = queryParams.userId || rawUserIdHeader;
-        const projects = await fetchCloudSqlProjects(userId);
-        if (projects === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: projects }) };
+        // Logado: os projetos dele (todos, se for superusuário). Visitante: só os públicos, sem membros nem ficha técnica.
+        const projects = requesterId
+          ? await fetchCloudSqlProjects(requesterId)
+          : (await fetchCloudSqlProjects().then(list => list && list.filter(pr => pr.visibility === 'PUBLIC').map(pr => toPublicProject(pr) as Project)));
+        if (projects === null) return dbDown();
+        return ok(projects);
       }
 
       if (action === 'columns' && httpMethod === 'GET') {
-        const projectId = queryParams.projectId || segments[2];
-        const cols = await fetchCloudSqlColumns(projectId);
-        if (cols === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: cols }) };
+        const cols = await fetchCloudSqlColumns(queryParams.projectId || segments[2]);
+        if (cols === null) return dbDown();
+        return ok(filterByAccess(cols, await accessMap()));
       }
 
       if (action === 'tasks' && httpMethod === 'GET') {
-        const projectId = queryParams.projectId || segments[2];
-        const tasks = await fetchCloudSqlTasks(projectId);
-        if (tasks === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: tasks }) };
+        const tasks = await fetchCloudSqlTasks(queryParams.projectId || segments[2]);
+        if (tasks === null) return dbDown();
+        return ok(filterByAccess(tasks, await accessMap()));
       }
 
       if (action === 'ideas' && httpMethod === 'GET') {
-        const userId = queryParams.userId || rawUserIdHeader;
-        const ideas = await fetchCloudSqlIdeas(userId);
-        if (ideas === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: ideas }) };
+        // Ideias são de quem as criou: logado vê as dele; visitante só as marcadas como PÚBLICAS.
+        const ideas = requesterId
+          ? await fetchCloudSqlIdeas(requesterId)
+          : await fetchCloudSqlIdeas().then(list => list && list.filter(i => i.visibility === 'PUBLIC'));
+        if (ideas === null) return dbDown();
+        return ok(ideas);
       }
 
       if (action === 'documents' && httpMethod === 'GET') {
-        const projectId = queryParams.projectId || segments[2];
-        const docs = await fetchCloudSqlDocuments(projectId);
-        if (docs === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: docs }) };
+        const docs = await fetchCloudSqlDocuments(queryParams.projectId || segments[2]);
+        if (docs === null) return dbDown();
+        return ok(filterByAccess(docs, await accessMap()));
       }
 
       if (action === 'suggestions' && httpMethod === 'GET') {
-        const projectId = queryParams.projectId || segments[2];
-        const sugs = await fetchCloudSqlSuggestions(projectId);
-        if (sugs === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: sugs }) };
+        const sugs = await fetchCloudSqlSuggestions(queryParams.projectId || segments[2]);
+        if (sugs === null) return dbDown();
+        return ok(filterByAccess(sugs, await accessMap(), stripFeedback));
       }
 
       if (action === 'bugs' && httpMethod === 'GET') {
-        const projectId = queryParams.projectId || segments[2];
-        const bugs = await fetchCloudSqlBugs(projectId);
-        if (bugs === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: bugs }) };
+        const bugs = await fetchCloudSqlBugs(queryParams.projectId || segments[2]);
+        if (bugs === null) return dbDown();
+        return ok(filterByAccess(bugs, await accessMap(), stripFeedback));
       }
 
       if (action === 'all' && httpMethod === 'GET') {
-        const allData = await fetchCloudSqlAll();
-        if (allData === null) {
-          return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, data: null, error: 'Banco de dados NeonDB indisponível' }) };
-        }
-        return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: allData }) };
+        const [projectsAll, columns, tasks, ideas, documents, suggestions, bugs] = await Promise.all([
+          fetchCloudSqlProjects(), fetchCloudSqlColumns(), fetchCloudSqlTasks(), fetchCloudSqlIdeas(),
+          fetchCloudSqlDocuments(), fetchCloudSqlSuggestions(), fetchCloudSqlBugs()
+        ]);
+        if (projectsAll === null || columns === null || tasks === null) return dbDown();
+        const access = await buildAccessMap(projectsAll, requester);
+        return ok({
+          projects: projectsAll.filter(pr => access.get(pr.id) !== 'none').map(pr => (access.get(pr.id) === 'full' ? pr : (toPublicProject(pr) as Project))),
+          columns: filterByAccess(columns, access),
+          tasks: filterByAccess(tasks, access),
+          ideas: (ideas || []).filter(i => i.visibility === 'PUBLIC' || (requesterId && i.ownerId === requesterId)),
+          documents: filterByAccess(documents || [], access),
+          suggestions: filterByAccess(suggestions || [], access, stripFeedback),
+          bugs: filterByAccess(bugs || [], access, stripFeedback)
+        });
       }
 
       if (action === 'system-settings' && httpMethod === 'GET') {
@@ -1297,7 +1274,8 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
 
       if (action === 'system-settings' && httpMethod === 'POST') {
         try {
-          const updated = await persistCloudSqlSystemSettings(body.settings || {}, { id: body.userId, email: body.email });
+          // O e-mail só conta se for verificado (senão qualquer um se cadastraria com o e-mail do superusuário).
+          const updated = await persistCloudSqlSystemSettings(body.settings || {}, { id: requester!.id, email: requester!.email });
           return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, data: updated }) };
         } catch (err: any) {
           return { statusCode: 403, headers: corsHeaders, body: JSON.stringify({ success: false, error: err.message }) };
@@ -1305,14 +1283,18 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
       }
 
       if (action === 'user-status' && httpMethod === 'GET') {
-        const userId = queryParams.userId;
-        const email = queryParams.email;
-        const isSuperUser = await checkCloudSqlSuperUser(userId, email);
+        const isSuperUser = requester ? await checkCloudSqlSuperUser(requester.id, requester.email) : false;
         return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, isSuperUser }) };
       }
 
       if (action === 'sync-user' && httpMethod === 'POST') {
-        const result = await syncUserToCloudSql(body);
+        // Só o próprio cadastro, com id/e-mail vindos do token; o corpo pode trazer apenas nome e foto.
+        const result = await syncUserToCloudSql({
+          id: requester!.id,
+          name: String(body.name || requester!.name || 'Usuário').slice(0, 120),
+          email: requester!.claimedEmail || String(body.email || ''),
+          avatarUrl: typeof body.avatarUrl === 'string' ? body.avatarUrl : requester!.avatarUrl
+        }, requester!.id);
         return { statusCode: 200, headers: corsHeaders, body: JSON.stringify({ success: true, ...result }) };
       }
     }
@@ -1347,17 +1329,10 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
  * de API ou de um ID token do Firebase VERIFICADO; X-User-Id não conta.
  */
 export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResponse> {
-  const res = await handleApiRequestCore(opts);
+  const requester = await resolveRequester(opts.headers || {});
+  const res = await handleApiRequestCore(opts, requester);
   if (!res.body || res.statusCode >= 400 || !(mayContainSensitive(res.body) || res.body.includes('"attachments":[{'))) return res;
 
-  const headers = opts.headers || {};
-  let viewerId: string | null = null;
-  const apiToken = extractToken(headers);
-  if (apiToken && !apiToken.includes('.')) {
-    viewerId = (await getUserByApiToken(apiToken).catch(() => null))?.id ?? null;
-  }
-  if (!viewerId) {
-    viewerId = await verifyFirebaseIdToken(getHeader(headers, 'x-firebase-token'));
-  }
+  const viewerId: string | null = requester?.id ?? null;
   return { ...res, body: await redactResponseBody(res.body, viewerId, { resolveViewable: fetchViewableProjectIds }) };
 }

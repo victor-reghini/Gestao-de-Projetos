@@ -1,5 +1,5 @@
 import { Project, ProjectColumn, Task, Idea, ProjectDocument, Suggestion, BugReport, SystemSettings } from '@/types';
-import { getCachedIdToken } from '@/services/authToken';
+import { getCachedIdToken, getFreshIdToken } from '@/services/authToken';
 import { getActiveStorageUserId } from './storageCrypto';
 
 export interface CloudSqlStatus {
@@ -25,6 +25,16 @@ function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+/** Igual a getAuthHeaders, mas garante um token em dia (usar nas ações que dependem de login: salvar, token de API etc.). */
+async function getFreshAuthHeaders(): Promise<Record<string, string>> {
+  const headers = getAuthHeaders();
+  if (!headers['X-Firebase-Token']) {
+    const t = await getFreshIdToken();
+    if (t) headers['X-Firebase-Token'] = t;
+  }
+  return headers;
+}
+
 export const CloudSqlService = {
   // Check connection status of Cloud SQL
   async getStatus(): Promise<CloudSqlStatus> {
@@ -38,7 +48,7 @@ export const CloudSqlService = {
 
     try {
       const res = await fetch('/api/v1/cloudsql/status', {
-        headers: { 'Accept': 'application/json', ...getAuthHeaders() }
+        headers: { 'Accept': 'application/json', ...(await getFreshAuthHeaders()) }
       });
       if (res.ok) {
         const data = await res.json();
@@ -62,12 +72,10 @@ export const CloudSqlService = {
   async fetchProjects(userId?: string): Promise<Project[] | null> {
     if (IS_TEST) return null;
     try {
-      const targetUser = userId || getActiveStorageUserId();
-      const url = targetUser 
-        ? `/api/v1/cloudsql/projects?userId=${encodeURIComponent(targetUser)}` 
-        : '/api/v1/cloudsql/projects';
-      const res = await fetch(url, {
-        headers: { ...getAuthHeaders() }
+      // quem pede é identificado pelo token; o userId (se vier) não é enviado
+      void userId;
+      const res = await fetch('/api/v1/cloudsql/projects', {
+        headers: { ...(await getFreshAuthHeaders()) }
       });
       if (res.ok) {
         const json = await res.json();
@@ -83,7 +91,7 @@ export const CloudSqlService = {
   async fetchProjectByIdOrSlug(idOrSlug: string): Promise<Project | null> {
     if (IS_TEST) return null;
     try {
-      const res = await fetch(`/api/v1/cloudsql/projects?id=${encodeURIComponent(idOrSlug)}`, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(`/api/v1/cloudsql/projects?id=${encodeURIComponent(idOrSlug)}`, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -101,7 +109,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/columns?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/columns';
-      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(url, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -119,7 +127,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/tasks?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/tasks';
-      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(url, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -134,12 +142,9 @@ export const CloudSqlService = {
   async fetchIdeas(userId?: string): Promise<Idea[] | null> {
     if (IS_TEST) return null;
     try {
-      const targetUser = userId || getActiveStorageUserId();
-      const url = targetUser 
-        ? `/api/v1/cloudsql/ideas?userId=${encodeURIComponent(targetUser)}` 
-        : '/api/v1/cloudsql/ideas';
-      const res = await fetch(url, {
-        headers: { ...getAuthHeaders() }
+      void userId;
+      const res = await fetch('/api/v1/cloudsql/ideas', {
+        headers: { ...(await getFreshAuthHeaders()) }
       });
       if (res.ok) {
         const json = await res.json();
@@ -158,7 +163,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/documents?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/documents';
-      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(url, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -176,7 +181,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/suggestions?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/suggestions';
-      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(url, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -194,7 +199,7 @@ export const CloudSqlService = {
       const url = projectId 
         ? `/api/v1/cloudsql/bugs?projectId=${encodeURIComponent(projectId)}`
         : '/api/v1/cloudsql/bugs';
-      const res = await fetch(url, { headers: { ...getAuthHeaders() } });
+      const res = await fetch(url, { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -217,7 +222,7 @@ export const CloudSqlService = {
   } | null> {
     if (IS_TEST) return null;
     try {
-      const res = await fetch('/api/v1/cloudsql/all', { headers: { ...getAuthHeaders() } });
+      const res = await fetch('/api/v1/cloudsql/all', { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         if (json.success === false || json.data === null || json.data === undefined) return null;
@@ -235,7 +240,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-task', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...task, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -249,7 +254,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-task', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ taskId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -264,7 +269,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-column', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...column, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -278,7 +283,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-column', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ columnId, projectId, fallbackColumnId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -293,7 +298,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-project', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...project, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -307,7 +312,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-project', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ projectId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -322,7 +327,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-idea', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...idea, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -336,7 +341,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-idea', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ideaId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -351,7 +356,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-document', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...doc, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -365,7 +370,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-document', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ docId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -380,7 +385,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-suggestion', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...sug, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -394,7 +399,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-suggestion', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ sugId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -409,7 +414,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-bug', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ ...bug, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -423,7 +428,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/delete-bug', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify({ bugId, requestingUserId: getActiveStorageUserId() })
       });
       return res.ok;
@@ -449,7 +454,7 @@ export const CloudSqlService = {
     try {
       const res = await fetch('/api/v1/cloudsql/sync-all', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
         body: JSON.stringify(data)
       });
       const result = await res.json();
@@ -611,8 +616,9 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
   async saveSystemSettings(settings: Partial<SystemSettings>, userIdentifier: { id?: string; email?: string }): Promise<SystemSettings> {
     const res = await fetch('/api/v1/cloudsql/system-settings', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings, userId: userIdentifier.id, email: userIdentifier.email })
+      headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
+      // quem salva é decidido pelo servidor a partir do token; id/e-mail aqui são só informativos
+      body: JSON.stringify({ settings })
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
@@ -624,10 +630,8 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
   async checkUserIsSuperUser(userId?: string, email?: string): Promise<boolean> {
     if (IS_TEST) return false;
     try {
-      const params = new URLSearchParams();
-      if (userId) params.set('userId', userId);
-      if (email) params.set('email', email);
-      const res = await fetch(`/api/v1/cloudsql/user-status?${params.toString()}`);
+      // O servidor decide pelo token (sem token, não é superusuário); userId/email não são enviados.
+      const res = await fetch('/api/v1/cloudsql/user-status', { headers: { ...(await getFreshAuthHeaders()) } });
       if (res.ok) {
         const json = await res.json();
         return Boolean(json.isSuperUser);
@@ -643,8 +647,8 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
     try {
       const res = await fetch('/api/v1/cloudsql/sync-user', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ ...user, requestingUserId: getActiveStorageUserId() })
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
+        body: JSON.stringify({ name: user.name, avatarUrl: user.avatarUrl })
       });
       if (res.ok) {
         const json = await res.json();
@@ -659,8 +663,8 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
   async getUserApiToken(userId: string): Promise<string | null> {
     if (IS_TEST) return 'gp_test_mock_token_123';
     try {
-      const res = await fetch(`/api/v1/user/api-token?userId=${encodeURIComponent(userId)}`, {
-        headers: { 'Accept': 'application/json', ...getAuthHeaders() }
+      const res = await fetch('/api/v1/user/api-token', {
+        headers: { 'Accept': 'application/json', ...(await getFreshAuthHeaders()) }
       });
       if (res.ok) {
         const json = await res.json();
@@ -677,8 +681,8 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
     try {
       const res = await fetch('/api/v1/user/api-token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ userId, action: 'generate' })
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
+        body: JSON.stringify({ action: 'generate' })
       });
       if (res.ok) {
         const json = await res.json();
@@ -695,8 +699,8 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
     try {
       const res = await fetch('/api/v1/user/api-token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ userId, action: 'revoke' })
+        headers: { 'Content-Type': 'application/json', ...(await getFreshAuthHeaders()) },
+        body: JSON.stringify({ action: 'revoke' })
       });
       return res.ok;
     } catch {

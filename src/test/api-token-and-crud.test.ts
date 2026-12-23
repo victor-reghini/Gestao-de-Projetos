@@ -202,38 +202,17 @@ describe('API Tokens & REST API CRUD Endpoints', () => {
   });
 
   describe('User API Token Management Endpoint (/api/v1/user/api-token)', () => {
-    it('generates a new token for user via POST', async () => {
-      const res = await handleApiRequest({
-        method: 'POST',
-        path: '/api/v1/user/api-token',
-        headers: {},
-        body: {
-          userId: 'test-user-uuid',
-          action: 'generate'
-        }
-      });
-
-      expect(res.statusCode).toBe(200);
-      const json = JSON.parse(res.body);
-      expect(json.success).toBe(true);
-      expect(json.apiToken).toMatch(/^gp_live_[a-f0-9]{48}$/);
-    });
-
-    it('revokes user token via POST action=revoke', async () => {
-      const res = await handleApiRequest({
-        method: 'POST',
-        path: '/api/v1/user/api-token',
-        headers: {},
-        body: {
-          userId: 'test-user-uuid',
-          action: 'revoke'
-        }
-      });
-
-      expect(res.statusCode).toBe(200);
-      const json = JSON.parse(res.body);
-      expect(json.success).toBe(true);
-      expect(json.apiToken).toBeNull();
+    // Gerar/revogar com ID token verificado: ver src/test/api-identity.test.ts.
+    it('recusa gerar ou revogar token quando só se informa userId (identidade não verificada)', async () => {
+      for (const action of ['generate', 'revoke']) {
+        const res = await handleApiRequest({
+          method: 'POST',
+          path: '/api/v1/user/api-token',
+          headers: { 'X-User-Id': 'test-user-uuid' },
+          body: { userId: 'test-user-uuid', action }
+        });
+        expect(res.statusCode).toBe(401);
+      }
     });
   });
 
