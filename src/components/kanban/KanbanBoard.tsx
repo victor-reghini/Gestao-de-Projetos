@@ -17,8 +17,12 @@ import {
   ChevronRight,
   ChevronDown,
   Columns,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Archive
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/context/AuthContext';
+import { ArchivedTasksModal } from './ArchivedTasksModal';
 import { TaskModal } from './TaskModal';
 import { ColumnModal } from './NewColumnModal';
 import { SyncModal } from '@/components/sync/SyncModal';
@@ -364,8 +368,23 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
   });
   const [tasks, setTasks] = useState<Task[]>(() => {
     const allTasks = getLocalData<Task>('tasks', initialTasks);
-    return allTasks.filter(t => t.projectId === projectId).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    return allTasks.filter(t => t.projectId === projectId && !t.archivedAt).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   });
+  const [archivedTasks, setArchivedTasks] = useState<Task[]>(() =>
+    getLocalData<Task>('tasks', initialTasks).filter(t => t.projectId === projectId && t.archivedAt)
+  );
+  const { user: currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [isArchiveOpen, setIsArchiveOpen] = useState(() => searchParams.get('arquivadas') === '1');
+
+  const closeArchive = () => {
+    setIsArchiveOpen(false);
+    if (searchParams.has('arquivadas')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('arquivadas');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [loading, setLoading] = useState<boolean>(() => {
     const allCols = getLocalData<ProjectColumn>('columns', initialColumns);
     return !allCols.some(c => c.projectId === projectId);
@@ -419,8 +438,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
       }
       setColumns(deduplicateColumns(cols));
 
-      const tList = await TaskService.getByProject(projectId);
+      let allList = await TaskService.getByProject(projectId, { includeArchived: true });
+      if (!isReadOnly) allList = await TaskService.autoArchiveStale(allList, cols, currentUser?.id);
+      const tList = allList.filter(t => !t.archivedAt);
       setTasks(tList);
+      setArchivedTasks(allList.filter(t => t.archivedAt));
 
       // Validate sync with Realtime Database cache
       RealtimeSyncService.validateProjectSync(projectId, tList, cols).then(result => {
@@ -746,6 +768,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
   }, [columns, filteredTasks]);
 
   const handleTaskSaved = (savedTask?: Task, isEdit?: boolean) => {
+    if (savedTask?.archivedAt) {
+      setTasks(prev => prev.filter(t => t.id !== savedTask.id));
+      setArchivedTasks(prev => [...prev.filter(t => t.id !== savedTask.id), savedTask]);
+      onProjectUpdate?.();
+      return;
+    }
     if (savedTask) {
       setTasks(prev => {
         if (isEdit) {
@@ -755,6 +783,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
       });
     }
     onProjectUpdate?.();
+  };
+
+  const handleRestoreTask = async (task: Task) => {
+    try {
+      const restored = await TaskService.update(task.id, { archivedAt: null }, currentUser?.id);
+      setArchivedTasks(prev => prev.filter(t => t.id !== task.id));
+      setTasks(prev => [...prev, restored]);
+      onProjectUpdate?.();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Não foi possível restaurar a atividade.');
+    }
+  };
+
+  const handleDeleteArchived = async (task: Task) => {
+    if (!confirm(`Excluir "${task.title}" definitivamente?`)) return;
+    try {
+      await TaskService.delete(task.id);
+      setArchivedTasks(prev => prev.filter(t => t.id !== task.id));
+      onProjectUpdate?.();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Não foi possível excluir a atividade.');
+    }
   };
 
   const handleTaskDeleted = (taskId: string) => {
@@ -885,6 +935,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
           </button>
 
 
+
+          {(archivedTasks.length > 0 || !isReadOnly) && (
+            <button
+              onClick={() => setIsArchiveOpen(true)}
+              className="btn btn-secondary btn-sm text-xs flex items-center gap-1.5 text-slate-300"
+              aria-label={`Atividades arquivadas (${archivedTasks.length})`}
+              title="Ver atividades arquivadas"
+            >
+              <Archive className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Arquivadas ({archivedTasks.length})</span>
+            </button>
+          )}
 
           {!isReadOnly && (
             <>
@@ -1071,6 +1133,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
           taskToEdit={taskToEdit}
           onSaved={handleTaskSaved}
           onDelete={handleTaskDeleted}
+        />
+      )}
+
+      {isArchiveOpen && (
+        <ArchivedTasksModal
+          tasks={archivedTasks}
+          columns={columns}
+          isReadOnly={isReadOnly}
+          onClose={closeArchive}
+          onRestore={handleRestoreTask}
+          onDelete={handleDeleteArchived}
         />
       )}
 

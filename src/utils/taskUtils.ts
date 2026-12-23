@@ -86,3 +86,23 @@ export function matchesAssignee(task: Pick<Task, 'assigneeId'>, filter: Assignee
 
 /** Primeiro nome para exibir em cards compactos. */
 export const firstName = (name?: string | null): string => (name ? name.trim().split(/\s+/)[0] : '');
+
+
+/** Atividades concluídas há mais que isso são arquivadas automaticamente. */
+export const ARCHIVE_AFTER_DAYS = 30;
+
+export const isArchived = (task: Pick<Task, 'archivedAt'>): boolean => Boolean(task.archivedAt);
+
+/** Concluída, ainda não arquivada e sem alteração há mais de ARCHIVE_AFTER_DAYS dias. */
+export function shouldAutoArchive(
+  task: Pick<Task, 'archivedAt' | 'concluded' | 'columnId' | 'updatedAt' | 'createdAt'>,
+  doneColumnIds: Set<string>,
+  now: Date = new Date()
+): boolean {
+  if (task.archivedAt) return false;
+  const done = task.concluded ?? doneColumnIds.has(task.columnId);
+  if (!done) return false;
+  const last = new Date(task.updatedAt || task.createdAt).getTime();
+  if (Number.isNaN(last)) return false;
+  return now.getTime() - last > ARCHIVE_AFTER_DAYS * 86_400_000;
+}
