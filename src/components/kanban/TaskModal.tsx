@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Task, ProjectColumn, TaskPriority } from '@/types';
-import { TaskService } from '@/services/dbService';
+import { TaskService, ProjectService } from '@/services/dbService';
+import { AssignableUser, getAssignableUsers } from '@/utils/taskUtils';
 import { useAuth } from '@/context/AuthContext';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { validateTaskData } from '@/utils/validationUtils';
@@ -34,6 +35,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [priority, setPriority] = useState<TaskPriority>('MEDIA');
   const [dueDate, setDueDate] = useState('');
   const [concluded, setConcluded] = useState(false);
+  const [assigneeId, setAssigneeId] = useState('');
+  const [resolutionNote, setResolutionNote] = useState('');
+  const [assignables, setAssignables] = useState<AssignableUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +52,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setPriority(taskToEdit.priority);
       setDueDate(taskToEdit.dueDate || '');
       setConcluded(Boolean(taskToEdit.concluded));
+      setAssigneeId(taskToEdit.assigneeId || '');
+      setResolutionNote(taskToEdit.resolutionNote || '');
     } else {
       const initialColId = defaultColumnId || (columns.length > 0 ? columns[0].id : '');
       const initialCol = columns.find(c => c.id === initialColId);
@@ -57,9 +63,21 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setPriority('MEDIA');
       setDueDate('');
       setConcluded(isDoneColumn(initialCol));
+      setAssigneeId('');
+      setResolutionNote('');
     }
     setError(null);
   }, [isOpen, taskToEdit]);
+
+  // Responsáveis possíveis: dono + membros do projeto
+  useEffect(() => {
+    if (!isOpen || !projectId) return;
+    let cancelled = false;
+    ProjectService.getById(projectId)
+      .then(project => { if (!cancelled) setAssignables(getAssignableUsers(project)); })
+      .catch(() => { if (!cancelled) setAssignables([]); });
+    return () => { cancelled = true; };
+  }, [isOpen, projectId]);
 
   // Ensure columnId is valid if columns load after modal opens
   useEffect(() => {
@@ -91,6 +109,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setError(null);
     setLoading(true);
 
+    const chosen = assignables.find(u => u.id === assigneeId);
+    const assigneeFields = { assigneeId: assigneeId || null, assigneeName: chosen?.name ?? (assigneeId ? taskToEdit?.assigneeName ?? null : null) };
+
     try {
       if (taskToEdit) {
         const updated = await TaskService.update(taskToEdit.id, {
@@ -99,7 +120,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           columnId: targetColumnId,
           priority,
           dueDate: dueDate || null,
-          concluded
+          concluded,
+          ...assigneeFields,
+          resolutionNote: resolutionNote.trim()
         });
         onSaved(updated, true);
       } else {
@@ -111,6 +134,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           priority,
           dueDate: dueDate || null,
           concluded,
+          ...assigneeFields,
+          resolutionNote: resolutionNote.trim(),
           createdById: user?.id || 'demo-user-123',
           createdByName: user?.name || 'Victor Reghini'
         });
@@ -234,6 +259,24 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </div>
 
           <div className="form-group mb-0">
+            <label className="form-label" htmlFor="task-assignee">Responsável (Opcional)</label>
+            <select
+              id="task-assignee"
+              value={assigneeId}
+              onChange={(e) => setAssigneeId(e.target.value)}
+              className="select text-sm"
+            >
+              <option value="">Sem responsável</option>
+              {assigneeId && !assignables.some(u => u.id === assigneeId) && (
+                <option value={assigneeId}>{taskToEdit?.assigneeName || 'Responsável atual'}</option>
+              )}
+              {assignables.map(u => (
+                <option key={u.id} value={u.id}>{u.name}{u.id === user?.id ? ' (você)' : ''}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group mb-0">
             <label className="form-label" htmlFor="task-desc">Descrição & Critérios de Aceite</label>
             <textarea
               id="task-desc"
@@ -244,6 +287,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               className="textarea text-sm"
             />
           </div>
+
+          {(concluded || resolutionNote) && (
+            <div className="form-group mb-0">
+              <label className="form-label" htmlFor="task-resolution">Nota sobre a resolução</label>
+              <textarea
+                id="task-resolution"
+                rows={3}
+                placeholder="Descreva a solução implementada (o que foi feito, decisões, links de PR)..."
+                value={resolutionNote}
+                onChange={(e) => setResolutionNote(e.target.value)}
+                className="textarea text-sm"
+              />
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-4 border-t border-slate-800">
             {taskToEdit ? (

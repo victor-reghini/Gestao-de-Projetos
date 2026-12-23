@@ -7,7 +7,7 @@ import { BugReportService, ColumnService, SuggestionService, TaskService } from 
 import { PROJECT_CATALOG } from '@/data/projectCatalog';
 import { findCatalogEntry } from '@/utils/catalogPlanner';
 import { isDoneColumn } from '@/utils/columnUtils';
-import { PRIORITY_CONFIG } from '@/utils/taskUtils';
+import { AssigneeFilter, PRIORITY_CONFIG, firstName, matchesAssignee } from '@/utils/taskUtils';
 import { PRIORITY_ORDER, STATUS_META, matchesProjectStatus, ProjectStatusFilter, buildTimeline, formatRelativeDays, isFeedbackOpen, isTaskDone } from '@/utils/portfolioUtils';
 import { BugReport, ItemStatus, Project, ProjectColumn, ProjectStatus, Suggestion, Task, TaskPriority } from '@/types';
 import { TaskModal } from '@/components/kanban/TaskModal';
@@ -40,6 +40,7 @@ export const ActivitiesPage: React.FC = () => {
   const [situation, setSituation] = useState<Situation>('ABERTAS');
   const [group, setGroup] = useState<GroupBy>('PROJETO');
   const [order, setOrder] = useState<OrderBy>('PRIORIDADE');
+  const [assignee, setAssignee] = useState<AssigneeFilter>('TODOS');
   const [projectStatus, setProjectStatus] = useState<ProjectStatusFilter>('ATIVOS');
 
   const [editing, setEditing] = useState<Task | null>(null);
@@ -116,6 +117,7 @@ export const ActivitiesPage: React.FC = () => {
       if (projectId === 'TODOS' && !matchesProjectStatus(project.status, projectStatus)) return false;
       if (projectId !== 'TODOS' && t.projectId !== projectId) return false;
       if (priority !== 'TODAS' && t.priority !== priority) return false;
+      if (!matchesAssignee(t, assignee, user?.id)) return false;
       const done = isTaskDone(t, doneColumnIds);
       const late = !done && Boolean(t.dueDate) && new Date(t.dueDate!.length <= 10 ? `${t.dueDate}T12:00:00` : t.dueDate!).getTime() < now;
       if (situation === 'ABERTAS' && done) return false;
@@ -131,7 +133,7 @@ export const ActivitiesPage: React.FC = () => {
       if (order === 'ATUALIZACAO') return updated(b) - updated(a);
       return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || dueTime(a) - dueTime(b) || updated(b) - updated(a);
     });
-  }, [data.tasks, projectsById, doneColumnIds, query, projectId, priority, situation, order, projectStatus]);
+  }, [data.tasks, projectsById, doneColumnIds, query, projectId, priority, situation, order, projectStatus, assignee, user?.id]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { title: string; items: Task[] }>();
@@ -250,6 +252,11 @@ export const ActivitiesPage: React.FC = () => {
               <option value="PRAZO">Ordenar por prazo</option>
               <option value="ATUALIZACAO">Ordenar por atualização</option>
             </select>
+            <select className="select" value={assignee} onChange={e => setAssignee(e.target.value as AssigneeFilter)} aria-label="Responsável">
+              <option value="TODOS">Qualquer responsável</option>
+              <option value="MINHAS">Minhas atividades</option>
+              <option value="SEM_RESPONSAVEL">Sem responsável</option>
+            </select>
             <select className="select" aria-label="Status do projeto" value={projectStatus} onChange={e => setProjectStatus(e.target.value as ProjectStatusFilter)}>
               <option value="ATIVOS">Projetos ativos (sem arquivados)</option>
               <option value="TODOS">Todos os status</option>
@@ -285,6 +292,7 @@ export const ActivitiesPage: React.FC = () => {
                         <div className="cx-task-meta">
                           {group !== 'PROJETO' && project && <Link to={`/projects/${project.id}`} className="cx-link">{project.name}</Link>}
                           <span className={`cx-chip ${PRIORITY_CHIP[task.priority]}`}>{PRIORITY_CONFIG[task.priority].label}</span>
+                          {task.assigneeId && <span className="cx-chip cx-chip-slate" title={`Responsável: ${task.assigneeName || ''}`}>@{firstName(task.assigneeName) || 'responsável'}</span>}
                           {task.dueDate && <span className={late ? 'cx-warn' : ''}>{late ? 'Atrasada · ' : 'Prazo '}{formatDue(task.dueDate)}</span>}
                           {validated && <span className="cx-chip cx-chip-violet" title="Criada pela validação dos repositórios; a evidência está na descrição"><Sparkles className="w-3 h-3" /> validada no código</span>}
                           <span>atualizada {formatRelativeDays(task.updatedAt || task.createdAt)}</span>

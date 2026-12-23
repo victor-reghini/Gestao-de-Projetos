@@ -201,6 +201,10 @@ function mapTaskRow(row: any): Task {
     position: row.position,
     concluded: Boolean(row.concluded),
     dueDate: row.due_date ? new Date(row.due_date).toISOString() : null,
+    assigneeId: row.assignee_id || null,
+    assigneeName: row.assignee_name || null,
+    resolutionNote: row.resolution_note || '',
+    archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
     createdById: row.created_by_id || 'demo-user-123',
     createdByName: row.created_by_name || 'Usuário',
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
@@ -785,6 +789,10 @@ async function ensureSchema(p: any): Promise<void> {
     await p.query(`
       ALTER TABLE "public"."project_column" ADD COLUMN IF NOT EXISTS auto_complete BOOLEAN DEFAULT FALSE;
       ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS concluded BOOLEAN DEFAULT FALSE;
+      ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+      ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_name TEXT;
+      ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS resolution_note TEXT;
+      ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
     `);
     schemaEnsured = true;
   } catch {
@@ -968,8 +976,8 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
 
     await p.query(
       `INSERT INTO "public"."task" 
-       (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (id) DO UPDATE SET
          column_id = EXCLUDED.column_id,
          title = EXCLUDED.title,
@@ -978,6 +986,10 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
          position = EXCLUDED.position,
          due_date = EXCLUDED.due_date,
          concluded = EXCLUDED.concluded,
+         assignee_id = EXCLUDED.assignee_id,
+         assignee_name = EXCLUDED.assignee_name,
+         resolution_note = EXCLUDED.resolution_note,
+         archived_at = EXCLUDED.archived_at,
          updated_at = NOW()`,
       [
         task.id,
@@ -992,7 +1004,11 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
         task.createdById || null,
         task.createdByName || null,
         task.createdAt || new Date().toISOString(),
-        task.updatedAt || new Date().toISOString()
+        task.updatedAt || new Date().toISOString(),
+        task.assigneeId || null,
+        task.assigneeName || null,
+        task.resolutionNote || null,
+        task.archivedAt || null
       ]
     );
 
@@ -1306,6 +1322,7 @@ export async function syncAllToCloudSql(data: {
 
   // DDL fora da transação: um ALTER que falhe dentro do BEGIN abortaria todo o lote.
   await ensureProjectProfileColumns(p);
+  await ensureSchema(p);
 
   const client = await p.connect();
   try {
@@ -1384,8 +1401,8 @@ export async function syncAllToCloudSql(data: {
 
       await client.query(
         `INSERT INTO "public"."task" 
-         (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          ON CONFLICT (id) DO UPDATE SET
            column_id = EXCLUDED.column_id,
            title = EXCLUDED.title,
@@ -1394,6 +1411,10 @@ export async function syncAllToCloudSql(data: {
            position = EXCLUDED.position,
            due_date = EXCLUDED.due_date,
            concluded = EXCLUDED.concluded,
+           assignee_id = EXCLUDED.assignee_id,
+           assignee_name = EXCLUDED.assignee_name,
+           resolution_note = EXCLUDED.resolution_note,
+           archived_at = EXCLUDED.archived_at,
            updated_at = NOW()`,
         [
           task.id,
@@ -1408,7 +1429,11 @@ export async function syncAllToCloudSql(data: {
           task.createdById || null,
           task.createdByName || null,
           task.createdAt || new Date().toISOString(),
-          task.updatedAt || new Date().toISOString()
+          task.updatedAt || new Date().toISOString(),
+          task.assigneeId || null,
+          task.assigneeName || null,
+          task.resolutionNote || null,
+          task.archivedAt || null
         ]
       );
     }
