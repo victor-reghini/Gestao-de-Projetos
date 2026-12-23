@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { markSensitiveForDisplay, redactSensitive } from './sensitive';
 
 /**
  * Markdown compartilhado (atividades, ideias, projetos).
@@ -61,8 +62,14 @@ function ensureSanitizerHooks() {
   });
 }
 
-export function renderMarkdown(text: string | undefined | null): string {
-  const source = (text || '').trim();
+export interface RenderOptions {
+  /** Esconde trechos sensíveis (visão pública / sem login). O servidor já os omite; isto é a segunda barreira. */
+  hideSensitive?: boolean;
+}
+
+export function renderMarkdown(text: string | undefined | null, options: RenderOptions = {}): string {
+  const prepared = options.hideSensitive ? redactSensitive(text) : markSensitiveForDisplay(text || '');
+  const source = prepared.trim();
   if (!source) return '';
   ensureSanitizerHooks();
 
@@ -74,7 +81,7 @@ export function renderMarkdown(text: string | undefined | null): string {
   );
 
   return DOMPurify.sanitize(numbered, {
-    ADD_ATTR: ['data-task-index', 'target'],
+    ADD_ATTR: ['data-task-index', 'target', 'data-label'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],
     FORBID_ATTR: ['style']
   });
@@ -82,7 +89,7 @@ export function renderMarkdown(text: string | undefined | null): string {
 
 /** Texto puro (sem marcação) para prévias de uma linha. */
 export function markdownToPlainText(text: string | undefined | null): string {
-  return (text || '')
+  return redactSensitive(text)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+/gm, '')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')

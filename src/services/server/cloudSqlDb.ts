@@ -2098,3 +2098,28 @@ export async function fetchCloudSqlTaskById(taskId: string): Promise<Task | null
     return inMemoryTasks.get(taskId) || null;
   }
 }
+
+
+/**
+ * Dos projetos informados, quais o usuário enxerga por completo (dono, membro de qualquer papel ou super usuário).
+ * Usado para decidir quem recebe os textos sensíveis. Sem banco configurado (desenvolvimento local), qualquer
+ * usuário autenticado enxerga tudo — mesma regra de validateProjectPermission.
+ */
+export async function fetchViewableProjectIds(
+  projectIds: string[],
+  userId: string
+): Promise<{ all?: boolean; ids: Set<string> }> {
+  if (projectIds.length === 0) return { ids: new Set() };
+  const p = getPool();
+  if (!p) return { all: true, ids: new Set() };
+  if (await checkCloudSqlSuperUser(userId)) return { all: true, ids: new Set() };
+  const res = await p.query(
+    `SELECT pr.id FROM "public"."project" pr
+      WHERE pr.id = ANY($1::text[])
+        AND (pr.owner_id = $2 OR EXISTS (
+          SELECT 1 FROM "public"."project_member" m WHERE m.project_id = pr.id AND m.user_id = $2
+        ))`,
+    [projectIds, userId]
+  );
+  return { ids: new Set(res.rows.map((r: { id: string }) => r.id)) };
+}

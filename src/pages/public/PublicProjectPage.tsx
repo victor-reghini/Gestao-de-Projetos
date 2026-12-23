@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { MarkdownContent } from '@/components/common/MarkdownContent';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -29,6 +30,7 @@ import { ProjectColumnProgressBar } from '@/components/project/ProjectColumnProg
 
 export const PublicProjectPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { user } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -209,7 +211,7 @@ export const PublicProjectPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="md:col-span-2 glass-panel p-6 space-y-4">
               <h3 className="text-lg font-bold text-white">Sobre o Projeto</h3>
-              <MarkdownContent text={project.description} className="text-sm" emptyLabel="Sem descrição." />
+              <MarkdownContent text={project.description} className="text-sm" emptyLabel="Sem descrição." hideSensitive={!user} />
 
               {project.links && project.links.filter(link => !link.isPrivate).length > 0 && (
                 <div className="pt-4 border-t border-slate-800 space-y-3">

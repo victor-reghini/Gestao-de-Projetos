@@ -7,6 +7,8 @@ interface MarkdownContentProps {
   /** Quando informado, os checkboxes ficam clicáveis e devolvem o texto atualizado. */
   onChange?: (nextText: string) => void;
   emptyLabel?: string;
+  /** Visão pública: não mostra trechos marcados como sensíveis. */
+  hideSensitive?: boolean;
 }
 
 export const ChecklistProgress: React.FC<{ text?: string | null; className?: string }> = ({ text, className }) => {
@@ -19,8 +21,8 @@ export const ChecklistProgress: React.FC<{ text?: string | null; className?: str
   );
 };
 
-export const MarkdownContent: React.FC<MarkdownContentProps> = ({ text, className = '', onChange, emptyLabel }) => {
-  const html = useMemo(() => renderMarkdown(text), [text]);
+export const MarkdownContent: React.FC<MarkdownContentProps> = ({ text, className = '', onChange, emptyLabel, hideSensitive }) => {
+  const html = useMemo(() => renderMarkdown(text, { hideSensitive }), [text, hideSensitive]);
 
   if (!html) {
     return emptyLabel ? <p className="text-xs text-slate-500">{emptyLabel}</p> : null;
