@@ -9,7 +9,7 @@ import {
   sendPasswordResetEmail,
   updateProfile
 } from 'firebase/auth';
-import { auth, googleProvider, getEnvVar } from '@/services/firebase';
+import { auth, googleProvider, getEnvVar, isFirebaseConfigured, assertFirebaseConfigured } from '@/services/firebase';
 import { User } from '@/types';
 import { SystemSettingsService } from '@/services/systemSettingsService';
 import { CloudSqlService } from '@/services/cloudSqlService';
@@ -76,6 +76,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    if (!isFirebaseConfigured) {
+      // Sem Firebase: só o modo demonstração está disponível.
+      setLoading(false);
+      return;
+    }
+
     try {
       const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
         setFirebaseUser(fbUser);
@@ -110,6 +116,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [user]);
 
   const login = async (email: string, pass: string) => {
+    assertFirebaseConfigured();
     try {
       const res = await signInWithEmailAndPassword(auth, email, pass);
       sessionStorage.removeItem('gestao_demo_user');
@@ -133,6 +140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('O cadastro de novas contas está temporariamente desativado pelo administrador do sistema.');
     }
 
+    assertFirebaseConfigured();
     try {
       const res = await createUserWithEmailAndPassword(auth, email, pass);
       await updateProfile(res.user, { displayName: name });
@@ -154,6 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginWithGoogle = async () => {
+    assertFirebaseConfigured();
     try {
       const res = await signInWithPopup(auth, googleProvider);
       sessionStorage.removeItem('gestao_demo_user');
@@ -182,7 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionStorage.removeItem('gestao_manual_logout');
     const testEmail = getEnvVar('VITE_TEST_USER_EMAIL', 'contato@victorreghini.com.br');
     const testPass = getEnvVar('VITE_TEST_USER_PASSWORD', '');
-    if (testEmail && testPass) {
+    if (isFirebaseConfigured && testEmail && testPass) {
       try {
         await login(testEmail, testPass);
         return;
@@ -199,6 +208,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveStorageUserId(null);
     setIsDemo(false);
     setUser(null);
+    if (!isFirebaseConfigured) return;
     try {
       await fbSignOut(auth);
     } catch (err) {
@@ -207,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const resetPassword = async (email: string) => {
+    assertFirebaseConfigured();
     try {
       await sendPasswordResetEmail(auth, email);
     } catch (error: any) {
@@ -215,7 +226,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateUser = async (name: string, avatarUrl?: string) => {
-    if (firebaseUser) {
+    if (firebaseUser && isFirebaseConfigured) {
       await updateProfile(firebaseUser, { displayName: name, photoURL: avatarUrl });
     }
     if (user) {
