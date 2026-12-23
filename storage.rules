@@ -1,30 +1,40 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // 1. Avatars de Usuários (Leitura pública para visualização em cards e perfis, gravação até 5MB)
+
+    // 1. Avatares: o arquivo precisa começar com o UID de quem envia ("{uid}_{timestamp}_{nome}").
+    //    Cada usuário só cria/altera/remove os próprios; leitura pública (aparecem em perfis e cards).
     match /avatars/{fileName} {
       allow read: if true;
-      allow write: if request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if request.auth != null
+                            && fileName.matches(request.auth.uid + '_.*')
+                            && request.resource.size < 2 * 1024 * 1024
+                            && request.resource.contentType.matches('image/(png|jpeg|webp|gif)');
+      allow delete: if request.auth != null && fileName.matches(request.auth.uid + '_.*');
     }
 
-    // 2. Screenshots de Bug Reports (Leitura pública e gravação por colaboradores ou visitantes, até 10MB)
+    // 2. Prints de bug reports: a página pública de reporte aceita visitantes sem login,
+    //    então só é possível CRIAR (nunca sobrescrever nem apagar), apenas imagens de até 5 MB.
+    //    Recomendado: ativar o App Check para barrar tráfego que não venha do site.
     match /bug-reports/{fileName} {
       allow read: if true;
-      allow write: if request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create: if resource == null
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(png|jpeg|webp|gif)');
+      allow update, delete: if false;
     }
 
-    // 3. Documentos e anexos de projetos
+    // 3. Anexos de projetos: somente usuários logados (até 25 MB). A autorização por projeto
+    //    é feita pela API (Neon); aqui só se impede acesso anônimo.
     match /attachments/{projectId}/{fileName} {
-      allow read: if true;
-      allow write: if request.resource.size < 25 * 1024 * 1024;
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.resource.size < 25 * 1024 * 1024;
+      allow delete: if request.auth != null;
     }
 
-    // 4. Regra geral para recursos autenticados
+    // 4. Todo o resto é negado.
     match /{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
