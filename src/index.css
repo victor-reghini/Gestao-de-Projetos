@@ -82,7 +82,9 @@
 
 [data-theme="light"] html,
 body {
+  /* `clip` (e não `hidden`): o body não vira contêiner de rolagem, o que quebraria o menu lateral sticky. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -101,7 +103,9 @@ body {
 
 html,
 body {
+  /* `clip` (e não `hidden`): o body não vira contêiner de rolagem, o que quebraria o menu lateral sticky. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -427,6 +431,17 @@ button {
 
 .sidebar.sidebar-collapsed {
   width: 76px;
+}
+
+/* Menu lateral fixo: o scroll da página não carrega o menu junto; só a lista de links rola se for maior que a tela. */
+@media (min-width: 768px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
+  }
 }
 
 .main-content {
