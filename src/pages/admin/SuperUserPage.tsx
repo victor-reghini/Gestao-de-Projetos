@@ -1,3 +1,4 @@
+import { deriveAccent } from '@/utils/color';
 import React, { useState, useEffect } from 'react';
 import { useSystemSettings } from '@/context/SystemSettingsContext';
 import { useAuth } from '@/context/AuthContext';
@@ -50,6 +51,7 @@ export const SuperUserPage: React.FC = () => {
 
   const [theme, setTheme] = useState<SystemTheme>(settings.theme);
   const [primaryColor, setPrimaryColor] = useState<string>(settings.primaryColor);
+  const previewAccent = deriveAccent(/^#[0-9a-fA-F]{6}$/.test(primaryColor) ? primaryColor : '#2563eb', theme);
   const [secondaryColor, setSecondaryColor] = useState<string>(settings.secondaryColor);
   const [allowRegistration, setAllowRegistration] = useState<boolean>(settings.allowRegistration);
 
@@ -181,8 +183,8 @@ export const SuperUserPage: React.FC = () => {
                 <Paintbrush className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-white">Tema Global</h2>
-                <p className="text-xs text-slate-400">Escolha o modo de contraste e luminosidade para todos os usuários</p>
+                <h2 className="text-base font-semibold text-white">Tema padrão do sistema</h2>
+                <p className="text-xs text-slate-400">Vale para visitantes e para quem ainda não escolheu o próprio tema (cada pessoa ajusta o seu em Meu Perfil → Aparência)</p>
               </div>
             </div>
 
@@ -200,7 +202,7 @@ export const SuperUserPage: React.FC = () => {
                   <Moon className="w-5 h-5" />
                 </div>
                 <span className="font-semibold text-sm">Tema Escuro (Dark)</span>
-                <span className="text-[11px] text-slate-500 mt-1">Fundo dark glassmorphism (Padrão)</span>
+                <span className="text-[11px] text-slate-500 mt-1">Fundo escuro (padrão)</span>
               </button>
 
               <button
@@ -216,7 +218,7 @@ export const SuperUserPage: React.FC = () => {
                   <Sun className="w-5 h-5" />
                 </div>
                 <span className="font-semibold text-sm">Tema Claro (Light)</span>
-                <span className="text-[11px] text-slate-500 mt-1">Fundo luminoso e moderno</span>
+                <span className="text-[11px] text-slate-500 mt-1">Fundo claro</span>
               </button>
             </div>
           </section>
@@ -229,7 +231,7 @@ export const SuperUserPage: React.FC = () => {
               </div>
               <div>
                 <h2 className="text-base font-semibold text-white">Cores e Identidade Visual</h2>
-                <p className="text-xs text-slate-400">Defina as cores primária e secundária aplicadas em botões, links e destaques</p>
+                <p className="text-xs text-slate-400">Cor de destaque padrão em botões, links e itens ativos. O sistema ajusta o tom automaticamente para manter o texto legível em cada tema.</p>
               </div>
             </div>
 
@@ -402,19 +404,19 @@ export const SuperUserPage: React.FC = () => {
               Visualização instantânea de como os elementos visuais aparecem com a paleta escolhida:
             </p>
 
-            <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/70 space-y-3">
+            <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/70 space-y-3" data-theme={theme}>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white shadow-sm transition-all"
-                  style={{ backgroundColor: primaryColor }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                  style={{ backgroundColor: previewAccent.primary, color: previewAccent.contrast }}
                 >
                   Botão Primário
                 </button>
                 <button
                   type="button"
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-white/90 border transition-all"
-                  style={{ borderColor: primaryColor, color: primaryColor }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-all"
+                  style={{ borderColor: previewAccent.primary, color: previewAccent.text }}
                 >
                   Botão Outline
                 </button>

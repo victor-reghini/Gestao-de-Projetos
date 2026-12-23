@@ -1,5 +1,6 @@
 import { SystemSettings } from '@/types';
 import { CloudSqlService } from './cloudSqlService';
+import { applyAppearance, getAppearance, type Appearance } from './appearanceService';
 
 const STORAGE_KEY = 'gestao_system_settings';
 
@@ -10,37 +11,6 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   secondaryColor: '#8b5cf6',
   allowRegistration: true
 };
-
-function hexToRgba(hex: string, alpha: number): string {
-  let c = hex.replace('#', '');
-  if (c.length === 3) {
-    c = c.split('').map(x => x + x).join('');
-  }
-  const num = parseInt(c, 16);
-  if (isNaN(num)) return `rgba(37, 99, 235, ${alpha})`;
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-function adjustColorBrightness(hex: string, percent: number): string {
-  let c = hex.replace('#', '');
-  if (c.length === 3) {
-    c = c.split('').map(x => x + x).join('');
-  }
-  const num = parseInt(c, 16);
-  if (isNaN(num)) return hex;
-  let r = (num >> 16) + Math.round(255 * (percent / 100));
-  let g = ((num >> 8) & 0x00FF) + Math.round(255 * (percent / 100));
-  let b = (num & 0x0000FF) + Math.round(255 * (percent / 100));
-
-  r = Math.min(255, Math.max(0, r));
-  g = Math.min(255, Math.max(0, g));
-  b = Math.min(255, Math.max(0, b));
-
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
 
 export const SystemSettingsService = {
   getLocalSettings(): SystemSettings {
@@ -55,43 +25,9 @@ export const SystemSettingsService = {
     return DEFAULT_SYSTEM_SETTINGS;
   },
 
-  applyTheme(settings: SystemSettings) {
-    if (typeof document === 'undefined') return;
-
-    const root = document.documentElement;
-
-    // Theme (Dark / Light)
-    root.setAttribute('data-theme', settings.theme);
-
-    // Sync PWA theme-color meta tag
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) {
-      themeMeta.setAttribute('content', settings.theme === 'light' ? '#ffffff' : '#0f172a');
-    }
-
-    // Primary Colors
-    const primary = settings.primaryColor || '#2563eb';
-    const primaryHover = adjustColorBrightness(primary, -12);
-    const primaryLight = hexToRgba(primary, 0.18);
-    const primaryGlow = hexToRgba(primary, 0.35);
-    const blue400 = adjustColorBrightness(primary, 20);
-    const blue500 = primary;
-    const blue600 = primary;
-    const blue700 = primaryHover;
-
-    root.style.setProperty('--primary', primary);
-    root.style.setProperty('--primary-hover', primaryHover);
-    root.style.setProperty('--primary-light', primaryLight);
-    root.style.setProperty('--primary-glow', primaryGlow);
-    root.style.setProperty('--blue-400', blue400);
-    root.style.setProperty('--blue-500', blue500);
-    root.style.setProperty('--blue-600', blue600);
-    root.style.setProperty('--blue-700', blue700);
-
-    // Secondary / Accent Colors
-    if (settings.secondaryColor) {
-      root.style.setProperty('--accent-purple', settings.secondaryColor);
-    }
+  /** Aplica o padrão do sistema + a escolha pessoal do usuário (aparência). */
+  applyTheme(settings: SystemSettings, appearance: Appearance = getAppearance()) {
+    return applyAppearance(settings, appearance);
   },
 
   async loadSettings(): Promise<SystemSettings> {

@@ -1,3 +1,4 @@
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import React, { useState } from 'react';
 import { Outlet, NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -191,6 +192,7 @@ export const AppLayout: React.FC = () => {
                 </div>
               )}
             </Link>
+            <ThemeToggle className={isCollapsed ? '' : 'ml-1'} />
             <button
               onClick={handleLogout}
               title="Encerrar Sessão"
@@ -212,6 +214,7 @@ export const AppLayout: React.FC = () => {
           </div>
           <span className="font-bold text-sm text-white truncate">Gestor de Projetos</span>
         </Link>
+        <ThemeToggle />
       </header>
 
       {/* Mobile Drawer */}

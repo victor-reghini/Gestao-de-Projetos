@@ -1,3 +1,4 @@
+import { deriveAccent } from '@/utils/color';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
@@ -35,7 +36,8 @@ describe('Super Usuário & System Settings Suite', () => {
       });
 
       expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#10b981');
+      // o destaque é ajustado para manter contraste mínimo sobre a superfície do tema (aqui, o claro)
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe(deriveAccent('#10b981', 'light').primary);
       expect(document.documentElement.style.getPropertyValue('--accent-purple')).toBe('#f59e0b');
     });
 
@@ -120,7 +122,7 @@ describe('Super Usuário & System Settings Suite', () => {
       await waitFor(() => {
         expect(screen.getByText(/Painel do Super Usuário/i)).toBeInTheDocument();
       });
-      expect(screen.getByRole('heading', { name: /Tema Global/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Tema padrão do sistema/i })).toBeInTheDocument();
       expect(screen.getByText(/Cores e Identidade Visual/i)).toBeInTheDocument();
       expect(screen.getByText(/Status de Publicação/i)).toBeInTheDocument();
       expect(screen.getByRole('switch')).toBeInTheDocument();

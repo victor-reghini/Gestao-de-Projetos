@@ -22,6 +22,13 @@ O **Gestor de Projetos e Ideias** é uma plataforma moderna concebida para centr
 
 ---
 
+## 🎨 Temas e cores
+
+- **Claro, escuro ou automático** (segue o sistema operacional): cada pessoa escolhe em *Meu Perfil → Aparência* ou pelo botão sol/lua no menu. A escolha fica neste navegador; sem escolha vale o padrão definido pelo superusuário.
+- **Cor de destaque** personalizável (presets ou qualquer `#RRGGBB`). `src/utils/color.ts` deriva sozinho, para cada tema, a cor do botão, do texto colorido e do texto sobre o botão, garantindo contraste (≥ 4,5:1 no texto; ≥ 3:1 do botão contra o fundo).
+- **Tudo é token**: `src/index.css` define as cores só em `:root` (escuro) e `[data-theme="light"]`; classes utilitárias e componentes usam `var(--…)`. Não use hexadecimais/`rgba()` fixos no CSS (o teste `src/test/theme.test.ts` falha se aparecerem).
+- O tema salvo é aplicado por um script em `index.html` antes da primeira pintura (sem "piscar").
+
 ## 🏛️ Arquitetura do Sistema
 
 O sistema combina uma arquitetura híbrida que prioriza **tempo de resposta instantâneo (0ms)** no cliente, persistência relacional consistente via **Google Cloud SQL (PostgreSQL)** e sincronização multi-dispositivo em tempo real via **Firebase Realtime Database (WebSockets)**.
@@ -106,7 +113,7 @@ graph TD
   - `OWNER`: Controle total (edição de configurações, exclusão do projeto, gerenciamento de membros).
   - `EDITOR`: Criação, alteração e movimentação de atividades, documentos e moderação de feedbacks.
   - `VIEWER`: Acesso somente leitura às tarefas, documentações e diagramas.
-- **Super Usuário:** Administradores identificados com papel de Super Usuário possuem acesso ao painel `/admin/super-user`, permitindo alterar temas globais da aplicação, inspecionar saúde da infraestrutura e gerenciar permissões no banco relacional.
+- **Super Usuário:** Administradores identificados com papel de Super Usuário possuem acesso ao painel `/admin/super-user`, permitindo definir o tema e a cor de destaque **padrão** do sistema, inspecionar saúde da infraestrutura e gerenciar permissões no banco relacional.
 
 ### 5. 🔒 Privacidade de Links e Campos Sigilosos
 - Projetos privados ou compartilhados não expõem URLs sensíveis ou repositórios Git no portal público `/p/:slug`.

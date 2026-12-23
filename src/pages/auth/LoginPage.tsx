@@ -1,3 +1,4 @@
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -49,7 +50,8 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-slate-950">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-slate-950 relative">
+      <div style={{ position: 'absolute', top: '1rem', right: '1rem' }}><ThemeToggle /></div>
       <div className="w-full max-w-md">
         {/* Logo and Brand Header */}
         <div className="text-center mb-8">
