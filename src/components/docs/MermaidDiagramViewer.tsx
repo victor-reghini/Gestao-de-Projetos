@@ -3,6 +3,7 @@ import mermaid from 'mermaid';
 import DOMPurify from 'dompurify';
 import { ProjectDocument } from '@/types';
 import { DocumentService } from '@/services/dbService';
+import { isChunkLoadError, reloadOnceForNewVersion } from '@/utils/chunkReload';
 import { 
   Network, 
   Plus, 
@@ -121,7 +122,9 @@ export const MermaidDiagramViewer: React.FC<MermaidDiagramViewerProps> = ({
       startOnLoad: false,
       theme: 'dark',
       securityLevel: 'strict',
-      fontFamily: 'Inter, sans-serif'
+      fontFamily: 'Inter, sans-serif',
+      // Sem isto o Mermaid injeta o ícone de bomba "Syntax error in text" no fim da página; o erro é mostrado pelo próprio visualizador.
+      suppressErrorRendering: true
     });
   }, []);
 
@@ -140,6 +143,11 @@ export const MermaidDiagramViewer: React.FC<MermaidDiagramViewerProps> = ({
       });
       setSvgContent(cleanSvg);
     } catch (err: any) {
+      if (isChunkLoadError(err)) {
+        // versão nova publicada: recarrega uma vez; se não puder, explica em vez de acusar erro de sintaxe
+        if (!reloadOnceForNewVersion()) setRenderError('O sistema foi atualizado. Recarregue a página (Ctrl/Cmd + R) para ver o diagrama.');
+        return;
+      }
       console.warn('Mermaid syntax render error:', err);
       setRenderError(err.message || 'Erro de sintaxe no diagrama Mermaid.');
     }
