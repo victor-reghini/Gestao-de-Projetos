@@ -128,20 +128,26 @@ export async function redactJsonForViewer(data: Json, viewerId: string | null, d
       here = Boolean(viewerId) && (node.ownerId === viewerId || Boolean(viewable.all));
     }
     const out: { [k: string]: Json } = {};
-    for (const [k, v] of Object.entries(node)) out[k] = walk(v, here);
+    for (const [k, v] of Object.entries(node)) {
+      // Links de anexos funcionam como chave de acesso ao arquivo: só dono/membros os recebem.
+      if (k === 'attachments' && !here) continue;
+      out[k] = walk(v, here);
+    }
     return out;
   };
 
   return walk(data, false);
 }
 
-/** Aplica a limpeza ao corpo de uma resposta JSON da API. Sem marcadores no corpo, não faz nada (custo zero). */
+/** Há algo a limpar? (texto sensível ou anexos). */
+const needsRedaction = (body: string) => mayContainSensitive(body) || body.includes('"attachments":[{');
+
 export async function redactResponseBody(
   body: string,
   viewerId: string | null,
   deps: RedactDeps
 ): Promise<string> {
-  if (!mayContainSensitive(body)) return body;
+  if (!needsRedaction(body)) return body;
   try {
     const parsed = JSON.parse(body) as Json;
     return JSON.stringify(await redactJsonForViewer(parsed, viewerId, deps));

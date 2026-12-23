@@ -18,11 +18,13 @@ import {
   ChevronDown,
   Columns,
   SlidersHorizontal,
-  Archive
+  Archive,
+  Paperclip
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { ArchivedTasksModal } from './ArchivedTasksModal';
+import { AttachmentService } from '@/services/attachmentService';
 import { TaskModal } from './TaskModal';
 import { ColumnModal } from './NewColumnModal';
 import { SyncModal } from '@/components/sync/SyncModal';
@@ -129,14 +131,20 @@ const KanbanTaskCard = React.memo<KanbanTaskCardProps>(({
       )}
 
       <div className="flex items-center justify-between pt-2 border-t border-slate-700/50 text-[11px] text-slate-400">
-        {task.dueDate ? (
-          <span className="flex items-center gap-1 text-blue-300 font-medium">
-            <Calendar className="w-3 h-3" />
-            {new Date(task.dueDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-          </span>
-        ) : (
+        <span className="flex items-center gap-2">
+          {task.dueDate && (
+            <span className="flex items-center gap-1 text-blue-300 font-medium">
+              <Calendar className="w-3 h-3" />
+              {new Date(task.dueDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+            </span>
+          )}
           <ChecklistProgress text={task.description} />
-        )}
+          {(task.attachments?.length ?? 0) > 0 && (
+            <span className="flex items-center gap-0.5 text-[10px] text-slate-400" title={`${task.attachments!.length} anexo(s)`}>
+              <Paperclip className="w-3 h-3" />{task.attachments!.length}
+            </span>
+          )}
+        </span>
         {task.assigneeId ? (
           <span className="text-[10px] text-indigo-300 font-medium" title={`Responsável: ${task.assigneeName || ''}`}>
             @{firstName(task.assigneeName) || 'responsável'}
@@ -800,6 +808,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ projectId, isReadOnly 
     if (!confirm(`Excluir "${task.title}" definitivamente?`)) return;
     try {
       await TaskService.delete(task.id);
+      await Promise.all((task.attachments || []).map(a => AttachmentService.remove(a)));
       setArchivedTasks(prev => prev.filter(t => t.id !== task.id));
       onProjectUpdate?.();
     } catch (err) {

@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { sanitizeAttachments } from '../../utils/attachments';
 import crypto from 'crypto';
 import { Project, ProjectColumn, Task, Idea, ProjectDocument, Suggestion, BugReport, SystemSettings } from '../../types';
 
@@ -205,6 +206,7 @@ function mapTaskRow(row: any): Task {
     assigneeName: row.assignee_name || null,
     resolutionNote: row.resolution_note || '',
     archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
+    attachments: sanitizeAttachments(row.attachments),
     createdById: row.created_by_id || 'demo-user-123',
     createdByName: row.created_by_name || 'Usuário',
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
@@ -793,6 +795,7 @@ async function ensureSchema(p: any): Promise<void> {
       ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_name TEXT;
       ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS resolution_note TEXT;
       ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+      ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS attachments JSONB;
     `);
     schemaEnsured = true;
   } catch {
@@ -976,8 +979,8 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
 
     await p.query(
       `INSERT INTO "public"."task" 
-       (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at, attachments)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)
        ON CONFLICT (id) DO UPDATE SET
          column_id = EXCLUDED.column_id,
          title = EXCLUDED.title,
@@ -990,6 +993,7 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
          assignee_name = EXCLUDED.assignee_name,
          resolution_note = EXCLUDED.resolution_note,
          archived_at = EXCLUDED.archived_at,
+         attachments = EXCLUDED.attachments,
          updated_at = NOW()`,
       [
         task.id,
@@ -1008,7 +1012,8 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
         task.assigneeId || null,
         task.assigneeName || null,
         task.resolutionNote || null,
-        task.archivedAt || null
+        task.archivedAt || null,
+        JSON.stringify(sanitizeAttachments(task.attachments))
       ]
     );
 
@@ -1401,8 +1406,8 @@ export async function syncAllToCloudSql(data: {
 
       await client.query(
         `INSERT INTO "public"."task" 
-         (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         (id, project_id, column_id, title, description, priority, position, due_date, concluded, created_by_id, created_by_name, created_at, updated_at, assignee_id, assignee_name, resolution_note, archived_at, attachments)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)
          ON CONFLICT (id) DO UPDATE SET
            column_id = EXCLUDED.column_id,
            title = EXCLUDED.title,
@@ -1415,6 +1420,7 @@ export async function syncAllToCloudSql(data: {
            assignee_name = EXCLUDED.assignee_name,
            resolution_note = EXCLUDED.resolution_note,
            archived_at = EXCLUDED.archived_at,
+           attachments = EXCLUDED.attachments,
            updated_at = NOW()`,
         [
           task.id,
@@ -1433,7 +1439,8 @@ export async function syncAllToCloudSql(data: {
           task.assigneeId || null,
           task.assigneeName || null,
           task.resolutionNote || null,
-          task.archivedAt || null
+          task.archivedAt || null,
+          JSON.stringify(sanitizeAttachments(task.attachments))
         ]
       );
     }
