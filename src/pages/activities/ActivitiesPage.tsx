@@ -8,8 +8,8 @@ import { PROJECT_CATALOG } from '@/data/projectCatalog';
 import { findCatalogEntry } from '@/utils/catalogPlanner';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { PRIORITY_CONFIG } from '@/utils/taskUtils';
-import { PRIORITY_ORDER, buildTimeline, formatRelativeDays, isFeedbackOpen, isTaskDone } from '@/utils/portfolioUtils';
-import { BugReport, ItemStatus, Project, ProjectColumn, Suggestion, Task, TaskPriority } from '@/types';
+import { PRIORITY_ORDER, STATUS_META, matchesProjectStatus, ProjectStatusFilter, buildTimeline, formatRelativeDays, isFeedbackOpen, isTaskDone } from '@/utils/portfolioUtils';
+import { BugReport, ItemStatus, Project, ProjectColumn, ProjectStatus, Suggestion, Task, TaskPriority } from '@/types';
 import { TaskModal } from '@/components/kanban/TaskModal';
 import '@/styles/central.css';
 
@@ -40,7 +40,7 @@ export const ActivitiesPage: React.FC = () => {
   const [situation, setSituation] = useState<Situation>('ABERTAS');
   const [group, setGroup] = useState<GroupBy>('PROJETO');
   const [order, setOrder] = useState<OrderBy>('PRIORIDADE');
-  const [withArchived, setWithArchived] = useState(false);
+  const [projectStatus, setProjectStatus] = useState<ProjectStatusFilter>('ATIVOS');
 
   const [editing, setEditing] = useState<Task | null>(null);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export const ActivitiesPage: React.FC = () => {
     const list = data.tasks.filter(t => {
       const project = projectsById.get(t.projectId);
       if (!project) return false;
-      if (!withArchived && project.status === 'ARQUIVADO' && projectId === 'TODOS') return false;
+      if (projectId === 'TODOS' && !matchesProjectStatus(project.status, projectStatus)) return false;
       if (projectId !== 'TODOS' && t.projectId !== projectId) return false;
       if (priority !== 'TODAS' && t.priority !== priority) return false;
       const done = isTaskDone(t, doneColumnIds);
@@ -131,7 +131,7 @@ export const ActivitiesPage: React.FC = () => {
       if (order === 'ATUALIZACAO') return updated(b) - updated(a);
       return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || dueTime(a) - dueTime(b) || updated(b) - updated(a);
     });
-  }, [data.tasks, projectsById, doneColumnIds, query, projectId, priority, situation, order, withArchived]);
+  }, [data.tasks, projectsById, doneColumnIds, query, projectId, priority, situation, order, projectStatus]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { title: string; items: Task[] }>();
@@ -188,7 +188,7 @@ export const ActivitiesPage: React.FC = () => {
   };
 
   const openCount = data.tasks.filter(t => projectsById.get(t.projectId)?.status !== 'ARQUIVADO' && !isTaskDone(t, doneColumnIds)).length;
-  const selectableProjects = data.projects.filter(p => withArchived || p.status !== 'ARQUIVADO' || p.id === projectId);
+  const selectableProjects = data.projects.filter(p => matchesProjectStatus(p.status, projectStatus) || p.id === projectId);
 
   return (
     <div className="cx-page animate-fade-in">
@@ -250,9 +250,13 @@ export const ActivitiesPage: React.FC = () => {
               <option value="PRAZO">Ordenar por prazo</option>
               <option value="ATUALIZACAO">Ordenar por atualização</option>
             </select>
-            <label className="cx-muted" style={{ display: 'inline-flex', gap: '0.4rem', alignItems: 'center' }}>
-              <input type="checkbox" checked={withArchived} onChange={e => setWithArchived(e.target.checked)} /> incluir arquivados
-            </label>
+            <select className="select" aria-label="Status do projeto" value={projectStatus} onChange={e => setProjectStatus(e.target.value as ProjectStatusFilter)}>
+              <option value="ATIVOS">Projetos ativos (sem arquivados)</option>
+              <option value="TODOS">Todos os status</option>
+              {(Object.keys(STATUS_META) as ProjectStatus[]).sort((a, b) => STATUS_META[a].order - STATUS_META[b].order).map(st => (
+                <option key={st} value={st}>Projetos: {STATUS_META[st].label}</option>
+              ))}
+            </select>
             <span className="cx-muted">{rows.length} atividade(s)</span>
           </div>
 

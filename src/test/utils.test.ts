@@ -154,3 +154,18 @@ describe('Clean Code Utilities & SOLID Domain Helpers', () => {
     });
   });
 });
+
+describe('matchesProjectStatus (filtro da Central de Atividades)', () => {
+  it('ATIVOS exclui apenas arquivados', async () => {
+    const { matchesProjectStatus } = await import('@/utils/portfolioUtils');
+    expect(matchesProjectStatus('EM_ANDAMENTO', 'ATIVOS')).toBe(true);
+    expect(matchesProjectStatus('CONCLUIDO', 'ATIVOS')).toBe(true);
+    expect(matchesProjectStatus('ARQUIVADO', 'ATIVOS')).toBe(false);
+  });
+  it('TODOS aceita qualquer status e um status específico filtra só ele', async () => {
+    const { matchesProjectStatus } = await import('@/utils/portfolioUtils');
+    expect(matchesProjectStatus('ARQUIVADO', 'TODOS')).toBe(true);
+    expect(matchesProjectStatus('PAUSADO', 'PAUSADO')).toBe(true);
+    expect(matchesProjectStatus('EM_ANDAMENTO', 'PAUSADO')).toBe(false);
+  });
+});

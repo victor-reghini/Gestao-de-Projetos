@@ -14,6 +14,12 @@ import { isDoneColumn } from './columnUtils';
 
 /** Utilitários puros da Central de Projetos e da Central de Atividades. */
 
+/** Filtro por status do projeto: ATIVOS = todos, exceto arquivados (padrão); TODOS = sem filtro. */
+export type ProjectStatusFilter = 'ATIVOS' | 'TODOS' | ProjectStatus;
+
+export const matchesProjectStatus = (status: ProjectStatus, filter: ProjectStatusFilter): boolean =>
+  filter === 'TODOS' ? true : filter === 'ATIVOS' ? status !== 'ARQUIVADO' : status === filter;
+
 export const STATUS_META: Record<ProjectStatus, { label: string; chip: string; order: number }> = {
   EM_ANDAMENTO: { label: 'Em andamento', chip: 'bg-blue-500/20 text-blue-300 border-blue-500/30', order: 0 },
   PLANEJAMENTO: { label: 'Planejamento', chip: 'bg-violet-500/20 text-violet-300 border-violet-500/30', order: 1 },
