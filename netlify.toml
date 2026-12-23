@@ -23,6 +23,13 @@
   to = "/.netlify/functions/api/:splat"
   status = 200
 
+# Arquivos com hash que não existem mais (aba aberta durante um deploy) devem dar 404 de verdade,
+# e não o index.html: HTML servido como JavaScript quebra o carregamento e fica em cache.
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 404
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
