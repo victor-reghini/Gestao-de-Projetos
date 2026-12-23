@@ -407,3 +407,7 @@ ou, dentro de uma frase: [[sensivel: valor]]
 No editor, selecione o texto e clique em **🔒 Sensível**. Visitantes e usuários sem vínculo com o projeto **nunca recebem** esses trechos: a API os remove da resposta (bloco sem `:::` de fechamento esconde até o fim do texto). Não é criptografia — o texto fica em claro no banco; serve para não expor dados em páginas públicas.
 
 A API identifica quem está logado por um **ID token do Firebase verificado no servidor** (`X-Firebase-Token`) ou pelo token de API. O cabeçalho `X-User-Id` **não** libera nada. Para isso, defina no Netlify (Site settings → Environment variables) a variável `FIREBASE_PROJECT_ID` com o ID do projeto Firebase (o mesmo de `VITE_FIREBASE_PROJECT_ID`). Sem ela, os trechos sensíveis ficam ocultos para todos.
+
+## Anexos nas atividades
+
+No modal da atividade, **Anexar** (ou arrastar arquivos) envia para o Firebase Storage em `attachments/{projetoId}/…` (até 25 MB por arquivo, 20 por atividade; exige login — não funciona no modo demonstração). Prévia no próprio modal para imagens, vídeo, áudio e PDF; outros formatos têm "Abrir / baixar". SVG não é pré-visualizado (pode conter script). Os links dos anexos só são devolvidos pela API a dono/membros do projeto; só links https do Firebase Storage são aceitos. A coluna `attachments` (JSONB) da tabela `task` é criada automaticamente.

@@ -39,6 +39,7 @@ import {
 } from './cloudSqlDb';
 import { redactResponseBody, verifyFirebaseIdToken } from './sensitiveAccess';
 import { mayContainSensitive } from '../../utils/sensitive';
+import { sanitizeAttachments } from '../../utils/attachments';
 import { Project, Task, TaskPriority, BugReport } from '../../types';
 
 export interface ApiRequestOptions {
@@ -456,6 +457,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
           position,
           dueDate: body.dueDate || null,
           concluded: Boolean(body.concluded),
+          attachments: sanitizeAttachments(body.attachments),
           assigneeId: body.assigneeId || null,
           assigneeName: body.assigneeName || null,
           resolutionNote: body.resolutionNote || '',
@@ -520,6 +522,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
           position: typeof body.position === 'number' ? body.position : existingTask.position,
           concluded: body.concluded !== undefined ? Boolean(body.concluded) : existingTask.concluded,
           dueDate: body.dueDate !== undefined ? body.dueDate : existingTask.dueDate,
+          attachments: body.attachments !== undefined ? sanitizeAttachments(body.attachments) : existingTask.attachments,
           assigneeId: body.assigneeId !== undefined ? (body.assigneeId || null) : existingTask.assigneeId,
           assigneeName: body.assigneeName !== undefined ? (body.assigneeName || null) : existingTask.assigneeName,
           resolutionNote: body.resolutionNote !== undefined ? String(body.resolutionNote) : existingTask.resolutionNote,
@@ -921,6 +924,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
             position,
             dueDate: body.dueDate || null,
             concluded: Boolean(body.concluded),
+            attachments: sanitizeAttachments(body.attachments),
             assigneeId: body.assigneeId || null,
             assigneeName: body.assigneeName || null,
             resolutionNote: body.resolutionNote || '',
@@ -1322,7 +1326,7 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
  */
 export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResponse> {
   const res = await handleApiRequestCore(opts);
-  if (!res.body || res.statusCode >= 400 || !mayContainSensitive(res.body)) return res;
+  if (!res.body || res.statusCode >= 400 || !(mayContainSensitive(res.body) || res.body.includes('"attachments":[{'))) return res;
 
   const headers = opts.headers || {};
   let viewerId: string | null = null;
