@@ -35,8 +35,10 @@ import {
   revokeUserApiToken,
   validateProjectPermission,
   validateTaskPermission,
-  fetchViewableProjectIds
+  fetchViewableProjectIds,
+  fetchPublicProfile
 } from './cloudSqlDb';
+import { toPublicProfileDto } from '../../utils/publicProfile';
 import { redactResponseBody, verifyFirebaseIdToken } from './sensitiveAccess';
 import { mayContainSensitive } from '../../utils/sensitive';
 import { Project, Task, TaskPriority, BugReport } from '../../types';
@@ -293,6 +295,26 @@ async function handleApiRequestCore(opts: ApiRequestOptions): Promise<ApiRespons
             'GET /api/v1/projects/:slug/docs'
           ]
         })
+      };
+    }
+
+    // ----------------------------------------------------
+    // PERFIL PÚBLICO: GET /api/v1/users/:id/public
+    // Só nome, avatar e o que o dono marcou como PÚBLICO (sem e-mail, membros ou dados privados).
+    // ----------------------------------------------------
+    if (segments[0] === 'users' && segments[2] === 'public' && httpMethod === 'GET' && segments[1]) {
+      const profile = await fetchPublicProfile(decodeURIComponent(segments[1]));
+      if (profile === null) {
+        return { statusCode: 503, headers: corsHeaders, body: JSON.stringify({ success: false, error: 'Banco de dados NeonDB indisponível' }) };
+      }
+      if (profile === 'not_found' || (profile.projects.length === 0 && profile.ideas.length === 0)) {
+        // Não revela se o usuário existe quando ele não publicou nada.
+        return { statusCode: 404, headers: corsHeaders, body: JSON.stringify({ success: false, error: 'Perfil público não encontrado.' }) };
+      }
+      return {
+        statusCode: 200,
+        headers: corsHeaders,
+        body: JSON.stringify({ success: true, data: toPublicProfileDto(profile) })
       };
     }
 

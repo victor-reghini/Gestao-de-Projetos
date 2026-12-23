@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { UserService } from '@/services/dbService';
 import { CloudSqlService } from '@/services/cloudSqlService';
@@ -343,6 +344,16 @@ export const ProfilePage: React.FC = () => {
               {saving ? 'Salvando...' : 'Salvar Alterações'}
             </button>
           </form>
+
+          {user?.id && (
+            <div className="mt-8 p-4 rounded-xl bg-slate-800/40 border border-slate-700/50 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-white">Perfil público</p>
+                <p className="text-xs text-slate-400">Mostra seu nome, foto e apenas os projetos e ideias marcados como públicos.</p>
+              </div>
+              <Link to={`/u/${user.id}`} className="btn btn-secondary btn-sm text-xs shrink-0">Ver meu perfil</Link>
+            </div>
+          )}
 
           <ConnectedAccounts />
 

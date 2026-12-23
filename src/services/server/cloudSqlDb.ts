@@ -2123,3 +2123,32 @@ export async function fetchViewableProjectIds(
   );
   return { ids: new Set(res.rows.map((r: { id: string }) => r.id)) };
 }
+
+export interface PublicProfileData {
+  user: { id: string; name: string; avatarUrl: string | null; memberSince: string | null };
+  projects: Project[];
+  ideas: Idea[];
+}
+
+/** Dados de um perfil público: o usuário (sem e-mail) e apenas o que ele marcou como PÚBLICO. null = banco fora do ar. */
+export async function fetchPublicProfile(userId: string): Promise<PublicProfileData | 'not_found' | null> {
+  const p = getPool();
+  if (!p) return null;
+  try {
+    const u = await p.query('SELECT id, name, avatar_url, created_at FROM "public"."user" WHERE id = $1', [userId]);
+    if (u.rows.length === 0) return 'not_found';
+    const [projects, ideas] = await Promise.all([
+      p.query(`SELECT * FROM "public"."project" WHERE owner_id = $1 AND visibility = 'PUBLIC' AND status <> 'ARQUIVADO' ORDER BY updated_at DESC NULLS LAST`, [userId]),
+      p.query(`SELECT * FROM "public"."idea" WHERE owner_id = $1 AND visibility = 'PUBLIC' ORDER BY updated_at DESC NULLS LAST`, [userId])
+    ]);
+    const row = u.rows[0];
+    return {
+      user: { id: row.id, name: row.name, avatarUrl: row.avatar_url || null, memberSince: row.created_at ? new Date(row.created_at).toISOString() : null },
+      projects: projects.rows.map(mapProjectRow),
+      ideas: ideas.rows.map(mapIdeaRow)
+    };
+  } catch (err) {
+    console.warn('[CloudSQL] fetchPublicProfile error:', err);
+    return null;
+  }
+}

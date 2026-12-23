@@ -24,6 +24,7 @@ import { SuperUserPage } from '@/pages/admin/SuperUserPage';
 
 // Public pages
 import { PublicProjectPage } from '@/pages/public/PublicProjectPage';
+import { PublicProfilePage } from '@/pages/public/PublicProfilePage';
 import { PublicSuggestionPage } from '@/pages/public/PublicSuggestionPage';
 import { PublicBugReportPage } from '@/pages/public/PublicBugReportPage';
 import { ApiDocsPage } from '@/pages/public/ApiDocsPage';
@@ -54,6 +55,7 @@ export const App: React.FC = () => {
           {/* Public Project Routes (Without requiring login) */}
           <Route element={<PublicLayout />}>
             <Route path="/p/:slug" element={<PublicProjectPage />} />
+            <Route path="/u/:userId" element={<PublicProfilePage />} />
             <Route path="/p/:slug/sugerir" element={<PublicSuggestionPage />} />
             <Route path="/p/:slug/reportar-bug" element={<PublicBugReportPage />} />
             <Route path="/docs/api" element={<ApiDocsPage />} />
