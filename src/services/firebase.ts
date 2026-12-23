@@ -99,17 +99,37 @@ export const getEnvVar = (key: string, customFallback?: string): string => {
   return customFallback || '';
 };
 
+// A configuração vem SOMENTE de variáveis de ambiente (nenhum valor padrão no código).
+// Produção: .env.production ou variáveis da Netlify · Desenvolvimento: .env.local · Testes: .env.test (projeto fictício).
 const firebaseConfig = {
-  apiKey: getEnvVar('VITE_FIREBASE_API_KEY', 'AIzaSyBjRfirLy7Rcstm5yAA36EHzlrIxIgLS04'),
-  authDomain: getEnvVar('VITE_FIREBASE_AUTH_DOMAIN', 'gestao-projetos-ea44c.firebaseapp.com'),
-  projectId: getEnvVar('VITE_FIREBASE_PROJECT_ID', 'gestao-projetos-ea44c'),
-  storageBucket: getEnvVar('VITE_FIREBASE_STORAGE_BUCKET', 'gestao-projetos-ea44c.firebasestorage.app'),
-  messagingSenderId: getEnvVar('VITE_FIREBASE_MESSAGING_SENDER_ID', '947089271740'),
-  appId: getEnvVar('VITE_FIREBASE_APP_ID', '1:947089271740:web:97823942e9df0e58cf59b9')
+  apiKey: getEnvVar('VITE_FIREBASE_API_KEY'),
+  authDomain: getEnvVar('VITE_FIREBASE_AUTH_DOMAIN'),
+  projectId: getEnvVar('VITE_FIREBASE_PROJECT_ID'),
+  storageBucket: getEnvVar('VITE_FIREBASE_STORAGE_BUCKET'),
+  messagingSenderId: getEnvVar('VITE_FIREBASE_MESSAGING_SENDER_ID'),
+  appId: getEnvVar('VITE_FIREBASE_APP_ID')
 };
 
+export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
+
+export const FIREBASE_NOT_CONFIGURED_MESSAGE =
+  'Firebase não configurado: defina as variáveis VITE_FIREBASE_* (veja .env.example). O login real fica indisponível; o modo demonstração continua funcionando.';
+
+if (!isFirebaseConfigured) {
+  console.warn(FIREBASE_NOT_CONFIGURED_MESSAGE);
+}
+
+/** Lança um erro claro quando alguma operação real do Firebase é tentada sem configuração. */
+export function assertFirebaseConfigured(): void {
+  if (!isFirebaseConfigured) throw new Error(FIREBASE_NOT_CONFIGURED_MESSAGE);
+}
+
+// Sem configuração, o app é inicializado com valores inertes: nenhuma chamada de rede é feita
+// (todas as operações reais são barradas por assertFirebaseConfigured / isFirebaseConfigured).
+const INERT_CONFIG = { apiKey: 'firebase-not-configured', projectId: 'firebase-not-configured', appId: 'firebase-not-configured' };
+
 // Initialize Firebase App singleton (Auth & Storage only)
-export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const app = getApps().length > 0 ? getApp() : initializeApp(isFirebaseConfigured ? firebaseConfig : INERT_CONFIG);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();

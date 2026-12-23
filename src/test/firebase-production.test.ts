@@ -33,8 +33,9 @@ describe('Firebase & Production Integration Test Suite', () => {
   describe('1. Firebase Configuration & Instance Verification', () => {
     it('initializes Firebase app with valid project credentials', () => {
       expect(app.name).toBeDefined();
-      expect(app.options.projectId).toBe('gestao-projetos-ea44c');
-      expect(app.options.storageBucket).toBe('gestao-projetos-ea44c.firebasestorage.app');
+      // Testes usam SEMPRE o projeto fictício de .env.test (nunca o Firebase real).
+      expect(app.options.projectId).toBe('demo-gestao');
+      expect(app.options.storageBucket).toBe('demo-gestao.appspot.com');
     });
 
     it('initializes Auth and Storage instances correctly', () => {
@@ -308,5 +309,22 @@ describe('Firebase & Production Integration Test Suite', () => {
       const resolved = await BugReportService.updateStatus(bug.id, 'RESOLVIDO');
       expect(resolved.status).toBe('RESOLVIDO');
     });
+  });
+});
+
+describe('Firebase sem configuração padrão no código', () => {
+  it('não carrega nenhum identificador do projeto real no código-fonte', async () => {
+    const fs = await import('node:fs');
+    const files = ['src/services/firebase.ts', 'src/context/AuthContext.tsx', 'src/services/dbService.ts'];
+    for (const f of files) {
+      const text = fs.readFileSync(f, 'utf8');
+      expect(text).not.toMatch(/gestao-projetos-ea44c|AIzaSy[\w-]{20,}|947089271740/);
+    }
+  });
+
+  it('em testes a configuração vem de .env.test (projeto fictício)', async () => {
+    const { isFirebaseConfigured } = await import('../services/firebase');
+    expect(isFirebaseConfigured).toBe(true);
+    expect(getEnvVar('VITE_FIREBASE_PROJECT_ID')).toBe('demo-gestao');
   });
 });
