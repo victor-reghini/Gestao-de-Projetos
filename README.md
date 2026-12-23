@@ -22,6 +22,10 @@ O **Gestor de Projetos e Ideias** é uma plataforma moderna concebida para centr
 
 ---
 
+## ✅ Data de conclusão das atividades
+
+Cada atividade guarda `concludedAt` (somente leitura): o servidor registra a data ao concluir, mantém enquanto estiver concluída (editar não muda) e apaga ao reabrir. Atividades já concluídas antes do campo existir receberam a última alteração como aproximação. O dashboard usa esse campo em "concluídas no período", no gráfico e no tempo até concluir (mediana e média).
+
 ## 🎨 Temas e cores
 
 - **Claro, escuro ou automático** (segue o sistema operacional): cada pessoa escolhe em *Meu Perfil → Aparência* ou pelo botão sol/lua no menu. A escolha fica neste navegador; sem escolha vale o padrão definido pelo superusuário.

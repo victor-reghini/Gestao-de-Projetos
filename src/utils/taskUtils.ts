@@ -106,3 +106,17 @@ export function shouldAutoArchive(
   if (Number.isNaN(last)) return false;
   return now.getTime() - last > ARCHIVE_AFTER_DAYS * 86_400_000;
 }
+
+/**
+ * Mantém `concludedAt` coerente com `concluded`: nasce ao concluir, é preservada enquanto a atividade
+ * continua concluída e some ao reabrir. No Neon quem manda é o servidor; isto vale para o modo local.
+ */
+export function withConcludedAt<T extends Pick<Task, 'concluded' | 'concludedAt'>>(
+  previous: Pick<Task, 'concluded' | 'concludedAt'> | undefined,
+  next: T,
+  now: Date = new Date()
+): T {
+  if (!next.concluded) return { ...next, concludedAt: null };
+  const kept = previous?.concluded ? previous.concludedAt : next.concludedAt;
+  return { ...next, concludedAt: kept || now.toISOString() };
+}

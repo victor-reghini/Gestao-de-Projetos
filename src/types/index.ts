@@ -176,6 +176,8 @@ export interface Task {
   resolutionNote?: string;
   /** Quando foi arquivada (ISO). Atividades arquivadas saem do quadro e das métricas. */
   archivedAt?: string | null;
+  /** Quando foi concluída (ISO). Definida pelo servidor ao concluir e limpa ao reabrir; somente leitura via API. */
+  concludedAt?: string | null;
   attachments?: TaskAttachment[];
   createdById: string;
   createdByName?: string;
