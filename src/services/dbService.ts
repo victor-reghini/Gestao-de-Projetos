@@ -20,7 +20,7 @@ import {
 } from './storageCrypto';
 import { slugify } from '@/utils/validationUtils';
 import { isDoneColumn, getCompositeColumnKey, generateColumnId } from '@/utils/columnUtils';
-import { shouldAutoArchive } from '@/utils/taskUtils';
+import { shouldAutoArchive, withConcludedAt } from '@/utils/taskUtils';
 
 export { slugify };
 
@@ -944,7 +944,7 @@ export const TaskService = {
       const finalPosition = data.position !== undefined ? data.position : maxPos + 1;
       const id = `task_${Math.random().toString(36).substring(2, 9)}_${Date.now().toString(36)}`;
 
-      const newTask: Task = {
+      const newTask: Task = withConcludedAt(undefined, {
         ...data,
         columnId: targetColId,
         id,
@@ -955,7 +955,7 @@ export const TaskService = {
         priority: data.priority || 'MEDIA',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
-      };
+      });
 
       setLocalData('tasks', [...allTasks, newTask]);
 
@@ -1063,6 +1063,7 @@ export const TaskService = {
         }
       }
 
+      updatedItem = withConcludedAt(index === -1 ? undefined : allTasks[index], updatedItem);
       if (index === -1) {
         setLocalData('tasks', [...allTasks, updatedItem]);
       } else {
@@ -1134,7 +1135,7 @@ export const TaskService = {
 
       const finalTasks = allTasks.map(t => {
         const match = updatedColumnTasks.find(u => u.id === t.id);
-        return match || t;
+        return match ? withConcludedAt(t, match) : t;
       });
 
       setLocalData('tasks', finalTasks);

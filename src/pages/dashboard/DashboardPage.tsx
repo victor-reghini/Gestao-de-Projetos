@@ -30,6 +30,11 @@ const IDEA_LABEL: Record<string, string> = { NOVA: 'Nova', EM_ANALISE: 'Em anál
 const PRIORITY_LABEL: Record<string, string> = { URGENTE: 'Urgente', ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' };
 const PRIORITY_COLOR: Record<string, string> = { URGENTE: 'var(--danger-400)', ALTA: 'var(--chart-7)', MEDIA: 'var(--chart-3)', BAIXA: 'var(--chart-muted)' };
 
+function formatDays(d: number): string {
+  if (d < 1) return `${Math.max(1, Math.round(d * 24))} h`;
+  return `${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} d`;
+}
+
 const EMPTY: DashboardData = { projects: [], tasks: [], columns: [], ideas: [], bugs: [], suggestions: [] };
 
 const Kpi: React.FC<{ label: string; value: React.ReactNode; sub?: React.ReactNode; icon: React.ReactNode; tone?: 'warn' | 'ok' }> = ({ label, value, sub, icon, tone }) => (
@@ -170,6 +175,9 @@ export const DashboardPage: React.FC = () => {
             <Kpi label="Concluídas" tone="ok" icon={<CheckCircle2 className="w-3.5 h-3.5" />} value={tasks.done} sub={`${tasks.completion}% de ${tasks.total} atividades`} />
             <Kpi label="Atrasadas" tone={tasks.overdue ? 'warn' : undefined} icon={<AlertTriangle className="w-3.5 h-3.5" />} value={tasks.overdue} sub="prazo vencido e em aberto" />
             <Kpi label="Criadas no período" icon={<Plus className="w-3.5 h-3.5" />} value={tasks.createdInPeriod} sub={`${periodLabel} · ${tasks.doneInPeriod} concluídas`} />
+            <Kpi label="Tempo até concluir" icon={<Clock3 className="w-3.5 h-3.5" />}
+              value={tasks.leadTime ? formatDays(tasks.leadTime.medianDays) : '—'}
+              sub={tasks.leadTime ? `mediana · média ${formatDays(tasks.leadTime.averageDays)} · ${tasks.leadTime.sample} concluídas` : `nenhuma concluída em ${periodLabel}`} />
             <Kpi label="Projetos" icon={<FolderKanban className="w-3.5 h-3.5" />} value={projectMetrics.total} sub={`${projectMetrics.byStatus.find(s => s.status === 'EM_ANDAMENTO')?.count ?? 0} em andamento`} />
             <Kpi label="Ideias" icon={<Lightbulb className="w-3.5 h-3.5" />} value={ideaMetrics.total} sub={`${ideaMetrics.createdInPeriod} novas em ${periodLabel}`} />
             <Kpi label="Bugs e sugestões" tone={feedback.criticalBugs ? 'warn' : undefined} icon={<Bug className="w-3.5 h-3.5" />} value={feedback.openBugs + feedback.openSuggestions} sub={`${feedback.openBugs} bugs (${feedback.criticalBugs} graves) · ${feedback.openSuggestions} sugestões`} />
@@ -185,7 +193,7 @@ export const DashboardPage: React.FC = () => {
 
             <section className="glass-panel dash-card dash-col-7" aria-label="Atividades criadas e concluídas">
               <h2>Criadas x concluídas</h2>
-              <p className="dash-card-sub">{periodLabel}. Importações do catálogo não contam; a conclusão usa a data da última alteração da atividade.</p>
+              <p className="dash-card-sub">{periodLabel}. Importações do catálogo não contam; a conclusão usa a data em que a atividade foi concluída.</p>
               <ColumnChart
                 points={tasks.series.map(s => ({ label: s.label, a: s.created, b: s.done }))}
                 aLabel="Criadas" bLabel="Concluídas"

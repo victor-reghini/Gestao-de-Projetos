@@ -81,12 +81,17 @@ export interface TaskMetrics {
   byProject: { project: Project; pending: number; inProgress: number; done: number }[];
   /** Pontos do gráfico: criadas x concluídas por semana (ou por dia, em períodos curtos). */
   series: { label: string; created: number; done: number }[];
+  /** Dias entre criar e concluir, das concluídas no período (null sem amostra). */
+  leadTime: { averageDays: number; medianDays: number; sample: number } | null;
   /** Atividades abertas ordenadas por urgência (atrasadas primeiro). */
   attention: Task[];
 }
 
 const PRIORITIES: TaskPriority[] = ['URGENTE', 'ALTA', 'MEDIA', 'BAIXA'];
 const PRIORITY_RANK: Record<TaskPriority, number> = { URGENTE: 0, ALTA: 1, MEDIA: 2, BAIXA: 3 };
+
+/** Quando a atividade foi concluída: a data registrada, ou (atividades antigas) a última alteração. */
+export const doneAt = (t: Pick<Task, 'concludedAt' | 'updatedAt' | 'createdAt'>): string => t.concludedAt || t.updatedAt || t.createdAt;
 
 export function taskPhase(task: Task, doneIds: Set<string>, progressIds: Set<string>): TaskPhase {
   if (isTaskDone(task, doneIds)) return 'CONCLUIDA';
@@ -124,9 +129,9 @@ export function bucketSeries(
     const c = idx(t.createdAt);
     if (c >= 0 && c < count && new Date(t.createdAt).getTime() <= now.getTime()) buckets[c].created += 1;
     if (isTaskDone(t, doneIds)) {
-      // Não há "concluída em": a última alteração de uma tarefa concluída é a melhor aproximação.
-      const d = idx(t.updatedAt || t.createdAt);
-      if (d >= 0 && d < count && new Date(t.updatedAt || t.createdAt).getTime() <= now.getTime()) buckets[d].done += 1;
+      const at = doneAt(t);
+      const d = idx(at);
+      if (d >= 0 && d < count && new Date(at).getTime() <= now.getTime()) buckets[d].done += 1;
     }
   }
   return buckets;
@@ -144,12 +149,13 @@ export function computeTaskMetrics(data: DashboardData, projects: Project[], f: 
 
   const m: TaskMetrics = {
     total: tasks.length, pending: 0, inProgress: 0, done: 0, overdue: 0, completion: 0,
-    createdInPeriod: 0, doneInPeriod: 0, byPriority: [], byProject: [], series: [], attention: []
+    createdInPeriod: 0, doneInPeriod: 0, leadTime: null, byPriority: [], byProject: [], series: [], attention: []
   };
   const perProject = new Map<string, { project: Project; pending: number; inProgress: number; done: number }>();
   for (const p of projects) perProject.set(p.id, { project: p, pending: 0, inProgress: 0, done: 0 });
   const openByPriority = new Map<TaskPriority, number>(PRIORITIES.map(p => [p, 0]));
   const open: Task[] = [];
+  const leadDays: number[] = [];
 
   for (const t of tasks) {
     const phase = taskPhase(t, doneIds, progressIds);
@@ -157,7 +163,11 @@ export function computeTaskMetrics(data: DashboardData, projects: Project[], f: 
     if (phase === 'CONCLUIDA') {
       m.done += 1;
       if (row) row.done += 1;
-      if (!isUntouchedImport(t) && inWindow(t.updatedAt || t.createdAt, start, now)) m.doneInPeriod += 1;
+      if (!isUntouchedImport(t) && inWindow(doneAt(t), start, now)) {
+        m.doneInPeriod += 1;
+        const days = (new Date(doneAt(t)).getTime() - new Date(t.createdAt).getTime()) / 86400000;
+        if (Number.isFinite(days) && days >= 0) leadDays.push(days);
+      }
     } else {
       open.push(t);
       openByPriority.set(t.priority, (openByPriority.get(t.priority) ?? 0) + 1);
@@ -168,6 +178,15 @@ export function computeTaskMetrics(data: DashboardData, projects: Project[], f: 
     if (!isUntouchedImport(t) && inWindow(t.createdAt, start, now)) m.createdInPeriod += 1;
   }
 
+  if (leadDays.length) {
+    const sorted = leadDays.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    m.leadTime = {
+      averageDays: leadDays.reduce((a, b) => a + b, 0) / leadDays.length,
+      medianDays: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
+      sample: leadDays.length
+    };
+  }
   m.completion = m.total ? Math.round((m.done / m.total) * 100) : 0;
   m.byPriority = PRIORITIES.map(priority => ({ priority, open: openByPriority.get(priority) ?? 0 }));
   m.byProject = [...perProject.values()]

@@ -33,6 +33,10 @@ Em *Meu Perfil → Integrações financeiras* cada pessoa conecta os próprios s
 
 **Segurança:** o token é testado no provedor e guardado **cifrado** (AES-256-GCM, com o dono e o provedor como dado autenticado) na tabela `integration_credential`; ele nunca volta para o navegador (só os 4 últimos caracteres). A chave de criptografia vem de `INTEGRATIONS_SECRET` (recomendado, defina no Netlify) ou, se ausente, é derivada de `DATABASE_URL`; trocá-la invalida os tokens salvos (basta informá-los de novo). As rotas `/api/v1/integrations/*` exigem login de verdade (Firebase); token de API e `X-User-Id` não valem. Nada é consultado fora da aba Financeiro.
 
+## ✅ Data de conclusão das atividades
+
+Cada atividade guarda `concludedAt` (somente leitura): o servidor registra a data ao concluir, mantém enquanto estiver concluída (editar não muda) e apaga ao reabrir. Atividades já concluídas antes do campo existir receberam a última alteração como aproximação. O dashboard usa esse campo em "concluídas no período", no gráfico e no tempo até concluir (mediana e média).
+
 ## 🎨 Temas e cores
 
 - **Claro, escuro ou automático** (segue o sistema operacional): cada pessoa escolhe em *Meu Perfil → Aparência* ou pelo botão sol/lua no menu. A escolha fica neste navegador; sem escolha vale o padrão definido pelo superusuário.
