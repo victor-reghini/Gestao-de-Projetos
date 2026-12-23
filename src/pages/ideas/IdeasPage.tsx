@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { markdownToPlainText } from '@/utils/markdown';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { IdeaService } from '@/services/dbService';
@@ -193,8 +194,8 @@ export const IdeasPage: React.FC = () => {
                   {idea.title}
                 </h3>
 
-                <p className="text-xs text-slate-300 leading-relaxed line-clamp-4 mb-4 whitespace-pre-line">
-                  {idea.description}
+                <p className="text-xs text-slate-300 leading-relaxed line-clamp-4 mb-4">
+                  {markdownToPlainText(idea.description)}
                 </p>
 
                 {idea.technologies && idea.technologies.length > 0 && (

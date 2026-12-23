@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MarkdownField } from '@/components/common/MarkdownField';
 import { useNavigate } from 'react-router-dom';
 import { Project, ProjectMember, Visibility, ProjectStatus, MemberRole, ProjectLink } from '@/types';
 import { ProjectService, MemberService, slugify } from '@/services/dbService';
@@ -313,13 +314,7 @@ export const MembersAndSettingsTab: React.FC<MembersAndSettingsTabProps> = ({
 
           <div className="form-group mb-0">
             <label className="form-label" htmlFor="edit-desc">Descrição Completa</label>
-            <textarea
-              id="edit-desc"
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="textarea text-sm"
-            />
+            <MarkdownField id="edit-desc" rows={5} value={description} onChange={setDescription} />
           </div>
 
           {/* Tech Stack */}

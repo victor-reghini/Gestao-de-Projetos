@@ -24,6 +24,8 @@ import { ColumnModal } from './NewColumnModal';
 import { SyncModal } from '@/components/sync/SyncModal';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { firstName } from '@/utils/taskUtils';
+import { markdownToPlainText } from '@/utils/markdown';
+import { ChecklistProgress } from '@/components/common/MarkdownContent';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { useIsMobile } from '@/utils/useIsMobile';
 
@@ -118,7 +120,7 @@ const KanbanTaskCard = React.memo<KanbanTaskCardProps>(({
 
       {task.description && (
         <p className="text-xs text-slate-300 line-clamp-2 mb-3 cursor-pointer">
-          {task.description}
+          {markdownToPlainText(task.description)}
         </p>
       )}
 
@@ -129,7 +131,7 @@ const KanbanTaskCard = React.memo<KanbanTaskCardProps>(({
             {new Date(task.dueDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
           </span>
         ) : (
-          <span></span>
+          <ChecklistProgress text={task.description} />
         )}
         {task.assigneeId ? (
           <span className="text-[10px] text-indigo-300 font-medium" title={`Responsável: ${task.assigneeName || ''}`}>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { markdownToPlainText } from '@/utils/markdown';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { ProjectService, IdeaService, TaskService, ColumnService, SuggestionService, BugReportService } from '@/services/dbService';
@@ -291,7 +292,7 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 </div>
                 <h3 className="text-sm font-bold text-white">{idea.title}</h3>
-                <p className="text-xs text-slate-300 line-clamp-2">{idea.description}</p>
+                <p className="text-xs text-slate-300 line-clamp-2">{markdownToPlainText(idea.description)}</p>
                 <div className="pt-2 border-t border-slate-800 flex justify-end">
                   <Link to="/ideas" className="text-xs text-blue-400 hover:underline flex items-center gap-1">
                     Ver detalhes <ArrowRight className="w-3 h-3" />
