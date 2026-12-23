@@ -26,7 +26,7 @@ function getAuthHeaders(): Record<string, string> {
 }
 
 /** Igual a getAuthHeaders, mas garante um token em dia (usar nas ações que dependem de login: salvar, token de API etc.). */
-async function getFreshAuthHeaders(): Promise<Record<string, string>> {
+export async function getFreshAuthHeaders(): Promise<Record<string, string>> {
   const headers = getAuthHeaders();
   if (!headers['X-Firebase-Token']) {
     const t = await getFreshIdToken();

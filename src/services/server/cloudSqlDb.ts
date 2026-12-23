@@ -2290,3 +2290,88 @@ export async function fetchPublicProfile(userId: string): Promise<PublicProfileD
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Credenciais de integrações (Stripe, Hostinger, Netlify...). O segredo fica CIFRADO (secretBox);
+// nenhuma função aqui devolve o segredo para fora do servidor sem passar por decryptSecret.
+// ---------------------------------------------------------------------------
+
+export interface IntegrationCredentialRow {
+  provider: string;
+  secretEnc: string;
+  label: string | null;
+  hint: string | null;
+  connectedAt: string;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+
+let integrationSchemaEnsured = false;
+async function ensureIntegrationSchema(p: any): Promise<void> {
+  if (integrationSchemaEnsured) return;
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS "public"."integration_credential" (
+      owner_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      secret_enc TEXT NOT NULL,
+      label TEXT,
+      hint TEXT,
+      connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_sync_at TIMESTAMPTZ,
+      last_error TEXT,
+      PRIMARY KEY (owner_id, provider)
+    )
+  `);
+  integrationSchemaEnsured = true;
+}
+
+const mapCredentialRow = (r: any): IntegrationCredentialRow => ({
+  provider: r.provider,
+  secretEnc: r.secret_enc,
+  label: r.label,
+  hint: r.hint,
+  connectedAt: new Date(r.connected_at).toISOString(),
+  lastSyncAt: r.last_sync_at ? new Date(r.last_sync_at).toISOString() : null,
+  lastError: r.last_error
+});
+
+export async function listIntegrationCredentials(ownerId: string): Promise<IntegrationCredentialRow[] | null> {
+  const p = getPool();
+  if (!p) return null;
+  await ensureIntegrationSchema(p);
+  const res = await p.query('SELECT * FROM "public"."integration_credential" WHERE owner_id = $1 ORDER BY provider', [ownerId]);
+  return res.rows.map(mapCredentialRow);
+}
+
+export async function saveIntegrationCredential(ownerId: string, provider: string, secretEnc: string, label: string | null, hint: string | null): Promise<void> {
+  const p = getPool();
+  if (!p) throw new Error('Banco de dados indisponível.');
+  await ensureIntegrationSchema(p);
+  await p.query(
+    `INSERT INTO "public"."integration_credential" (owner_id, provider, secret_enc, label, hint, connected_at, last_sync_at, last_error)
+     VALUES ($1, $2, $3, $4, $5, NOW(), NOW(), NULL)
+     ON CONFLICT (owner_id, provider) DO UPDATE SET
+       secret_enc = EXCLUDED.secret_enc, label = EXCLUDED.label, hint = EXCLUDED.hint,
+       connected_at = NOW(), last_sync_at = NOW(), last_error = NULL`,
+    [ownerId, provider, secretEnc, label, hint]
+  );
+}
+
+export async function deleteIntegrationCredential(ownerId: string, provider: string): Promise<void> {
+  const p = getPool();
+  if (!p) throw new Error('Banco de dados indisponível.');
+  await ensureIntegrationSchema(p);
+  await p.query('DELETE FROM "public"."integration_credential" WHERE owner_id = $1 AND provider = $2', [ownerId, provider]);
+}
+
+export async function recordIntegrationResult(ownerId: string, provider: string, error: string | null): Promise<void> {
+  const p = getPool();
+  if (!p) return;
+  await ensureIntegrationSchema(p);
+  await p.query(
+    `UPDATE "public"."integration_credential"
+       SET last_error = $3, last_sync_at = CASE WHEN $3::text IS NULL THEN NOW() ELSE last_sync_at END
+     WHERE owner_id = $1 AND provider = $2`,
+    [ownerId, provider, error]
+  );
+}

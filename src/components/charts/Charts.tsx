@@ -95,7 +95,8 @@ export const ColumnChart: React.FC<{
   aLabel: string; bLabel: string;
   aColor?: string; bColor?: string;
   ariaLabel: string;
-}> = ({ points, aLabel, bLabel, aColor = 'var(--chart-1)', bColor = 'var(--chart-2)', ariaLabel }) => {
+  format?: (n: number) => string;
+}> = ({ points, aLabel, bLabel, aColor = 'var(--chart-1)', bColor = 'var(--chart-2)', ariaLabel, format }) => {
   const W = 640, H = 190, padL = 28, padB = 24, padT = 8;
   const max = Math.max(1, ...points.flatMap(p => [p.a, p.b]));
   const niceMax = max <= 4 ? max : Math.ceil(max / 4) * 4;
@@ -119,15 +120,15 @@ export const ColumnChart: React.FC<{
           const x0 = padL + i * group + group / 2;
           return (
             <g key={`${p.label}-${i}`}>
-              <rect x={x0 - bw - 1} y={y(p.a)} width={bw} height={Math.max(innerH - (y(p.a) - padT), 0)} rx="2" fill={aColor}><title>{`${p.label} · ${aLabel}: ${p.a}`}</title></rect>
-              <rect x={x0 + 1} y={y(p.b)} width={bw} height={Math.max(innerH - (y(p.b) - padT), 0)} rx="2" fill={bColor}><title>{`${p.label} · ${bLabel}: ${p.b}`}</title></rect>
+              <rect x={x0 - bw - 1} y={y(p.a)} width={bw} height={Math.max(innerH - (y(p.a) - padT), 0)} rx="2" fill={aColor}><title>{`${p.label} · ${aLabel}: ${format ? format(p.a) : p.a}`}</title></rect>
+              <rect x={x0 + 1} y={y(p.b)} width={bw} height={Math.max(innerH - (y(p.b) - padT), 0)} rx="2" fill={bColor}><title>{`${p.label} · ${bLabel}: ${format ? format(p.b) : p.b}`}</title></rect>
               {i % every === 0 && <text x={x0} y={H - 8} textAnchor="middle" className="dash-axis">{p.label}</text>}
             </g>
           );
         })}
         {empty && <text x={W / 2} y={H / 2} textAnchor="middle" className="dash-axis">Sem movimento neste período</text>}
       </svg>
-      <Legend items={[{ label: aLabel, value: points.reduce((s, p) => s + p.a, 0), color: aColor }, { label: bLabel, value: points.reduce((s, p) => s + p.b, 0), color: bColor }]} />
+      <Legend items={[{ label: aLabel, value: points.reduce((s, p) => s + p.a, 0), color: aColor }, { label: bLabel, value: points.reduce((s, p) => s + p.b, 0), color: bColor }]} format={format} />
     </div>
   );
 };

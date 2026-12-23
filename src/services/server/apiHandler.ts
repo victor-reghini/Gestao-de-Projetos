@@ -40,6 +40,10 @@ import {
 } from './cloudSqlDb';
 import { toPublicProfileDto } from '../../utils/publicProfile';
 import { redactResponseBody } from './sensitiveAccess';
+import type { IntegrationProvider, IntegrationResult, IntegrationStatus } from '../../types/integrations';
+import { PROVIDERS as INTEGRATION_PROVIDERS, isProvider as isIntegrationProvider, verifyCredential, loadSummary, IntegrationError } from './integrations';
+import { decryptSecret, encryptSecret, isSecretBoxAvailable, SecretBoxError } from './secretBox';
+import { listIntegrationCredentials, saveIntegrationCredential, deleteIntegrationCredential, recordIntegrationResult, type IntegrationCredentialRow } from './cloudSqlDb';
 import { resolveRequester, getProjectAccess, toPublicProject, stripAuthorPII, buildAccessMap, filterByAccess, filterSyncPayload, type Requester } from './access';
 import { mayContainSensitive } from '../../utils/sensitive';
 import { sanitizeAttachments } from '../../utils/attachments';
@@ -354,6 +358,80 @@ async function handleApiRequestCore(opts: ApiRequestOptions, requester: Requeste
           body: JSON.stringify({ success: true, apiToken: newToken, message: 'Novo Token de API fixo gerado com sucesso.' })
         };
       }
+    }
+
+    // ----------------------------------------------------
+    // INTEGRAÇÕES FINANCEIRAS (Stripe, Hostinger, Netlify)
+    // GET  /api/v1/integrations        -> status (nunca o segredo)
+    // POST /api/v1/integrations/save   -> { provider, secret }: testa no provedor e guarda CIFRADO
+    // POST /api/v1/integrations/remove -> { provider }
+    // GET  /api/v1/integrations/data   -> consulta os provedores conectados
+    // Só o dono, logado de verdade (token de API não serve: ele é para automação, não para ver finanças).
+    // ----------------------------------------------------
+    if (segments[0] === 'integrations') {
+      if (!requester || requester.via !== 'firebase') {
+        return unauthorized('Entre com sua conta para gerenciar integrações.');
+      }
+      const uid = requester.id;
+      const json = (statusCode: number, payload: unknown): ApiResponse => ({ statusCode, headers: corsHeaders, body: JSON.stringify(payload) });
+      const fail = (statusCode: number, message: string) => json(statusCode, { success: false, error: message });
+      const toStatus = (r: IntegrationCredentialRow): IntegrationStatus => ({
+        provider: r.provider as IntegrationProvider, connected: true, label: r.label ?? undefined, hint: r.hint ?? undefined,
+        connectedAt: r.connectedAt, lastSyncAt: r.lastSyncAt ?? undefined, lastError: r.lastError
+      });
+
+      const rows = await listIntegrationCredentials(uid);
+      if (rows === null) return fail(503, 'Banco de dados indisponível.');
+
+      if (!segments[1] && httpMethod === 'GET') {
+        const byProvider = new Map(rows.map(r => [r.provider, r]));
+        const statuses = INTEGRATION_PROVIDERS.map(provider => (byProvider.has(provider) ? toStatus(byProvider.get(provider)!) : { provider, connected: false } as IntegrationStatus));
+        return json(200, { success: true, data: statuses, canStore: isSecretBoxAvailable() });
+      }
+
+      if (segments[1] === 'save' && httpMethod === 'POST') {
+        const provider = body.provider;
+        const secret = typeof body.secret === 'string' ? body.secret.trim() : '';
+        if (!isIntegrationProvider(provider)) return fail(400, 'Provedor desconhecido.');
+        if (!secret) return fail(400, 'Informe o token.');
+        if (!isSecretBoxAvailable()) return fail(503, 'O servidor não tem chave de criptografia configurada (INTEGRATIONS_SECRET).');
+        try {
+          const { label } = await verifyCredential(provider, secret);
+          await saveIntegrationCredential(uid, provider, encryptSecret(secret, `${uid}:${provider}`), label, `…${secret.slice(-4)}`);
+          return json(200, { success: true, data: { provider, connected: true, label, hint: `…${secret.slice(-4)}` } as IntegrationStatus });
+        } catch (err: any) {
+          // Mensagens dos conectores já são seguras (sem token). Outros erros não são repassados.
+          return fail(err instanceof IntegrationError ? 400 : 500, err instanceof IntegrationError ? err.message : 'Não foi possível salvar o token.');
+        }
+      }
+
+      if (segments[1] === 'remove' && httpMethod === 'POST') {
+        if (!isIntegrationProvider(body.provider)) return fail(400, 'Provedor desconhecido.');
+        await deleteIntegrationCredential(uid, body.provider);
+        return json(200, { success: true });
+      }
+
+      if (segments[1] === 'data' && httpMethod === 'GET') {
+        const wanted = queryParams.provider;
+        const targets = rows.filter(r => isIntegrationProvider(r.provider) && (!wanted || r.provider === wanted));
+        const results = await Promise.all(targets.map(async r => {
+          const provider = r.provider as IntegrationProvider;
+          let secret: string;
+          try {
+            secret = decryptSecret(r.secretEnc, `${uid}:${provider}`);
+          } catch (err: any) {
+            const error = err instanceof SecretBoxError ? err.message : 'Não foi possível abrir o token salvo.';
+            await recordIntegrationResult(uid, provider, error);
+            return { provider, ok: false, fetchedAt: new Date().toISOString(), error } as IntegrationResult;
+          }
+          const result = await loadSummary(provider, secret);
+          await recordIntegrationResult(uid, provider, result.ok ? null : result.error ?? 'Falha ao consultar.');
+          return result;
+        }));
+        return json(200, { success: true, data: results });
+      }
+
+      return fail(404, 'Rota de integrações não encontrada.');
     }
 
     // ----------------------------------------------------
