@@ -3,6 +3,7 @@ import { IdeaService } from '@/services/dbService';
 import { useAuth } from '@/context/AuthContext';
 import { Idea, Visibility, IdeaStatus } from '@/types';
 import { X, Lightbulb, Trash2, Globe, Edit2, Check, Lock } from 'lucide-react';
+import { MarkdownField } from '@/components/common/MarkdownField';
 
 interface IdeaModalProps {
   isOpen: boolean;
@@ -223,14 +224,13 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({ isOpen, onClose, ideaToEdi
 
           <div className="form-group mb-0">
             <label className="form-label" htmlFor="idea-desc">Descrição / Problema & Solução</label>
-            <textarea
+            <MarkdownField
               id="idea-desc"
-              rows={4}
+              rows={5}
               required
-              placeholder="Qual problema essa ideia resolve? Qual a proposta de valor e público-alvo?"
+              placeholder="Qual problema essa ideia resolve? Qual a proposta de valor e público-alvo? Aceita Markdown e checklist."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="textarea text-sm"
+              onChange={setDescription}
             />
           </div>
 

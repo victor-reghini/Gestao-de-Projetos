@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MarkdownField } from '@/components/common/MarkdownField';
 import { useNavigate } from 'react-router-dom';
 import { ProjectService, DocumentService, slugify } from '@/services/dbService';
 import { useAuth } from '@/context/AuthContext';
@@ -265,13 +266,12 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
           <div className="form-group mb-0">
             <label className="form-label" htmlFor="proj-desc">Descrição Completa</label>
-            <textarea
+            <MarkdownField
               id="proj-desc"
-              rows={3}
-              placeholder="Detalhes, objetivos e requisitos do projeto..."
+              rows={4}
+              placeholder="Detalhes, objetivos e requisitos do projeto (aceita Markdown)..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="textarea text-sm"
+              onChange={setDescription}
             />
           </div>
 

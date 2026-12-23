@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { validateTaskData } from '@/utils/validationUtils';
 import { X, Calendar, Trash2, CheckCircle2 } from 'lucide-react';
+import { MarkdownField } from '@/components/common/MarkdownField';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -278,26 +279,24 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
           <div className="form-group mb-0">
             <label className="form-label" htmlFor="task-desc">Descrição & Critérios de Aceite</label>
-            <textarea
+            <MarkdownField
               id="task-desc"
-              rows={4}
-              placeholder="Descreva detalhes da tarefa, passos e critérios para conclusão..."
+              rows={5}
+              placeholder="Descreva detalhes da tarefa. Aceita Markdown e checklist (- [ ] item)..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="textarea text-sm"
+              onChange={setDescription}
             />
           </div>
 
           {(concluded || resolutionNote) && (
             <div className="form-group mb-0">
               <label className="form-label" htmlFor="task-resolution">Nota sobre a resolução</label>
-              <textarea
+              <MarkdownField
                 id="task-resolution"
                 rows={3}
                 placeholder="Descreva a solução implementada (o que foi feito, decisões, links de PR)..."
                 value={resolutionNote}
-                onChange={(e) => setResolutionNote(e.target.value)}
-                className="textarea text-sm"
+                onChange={setResolutionNote}
               />
             </div>
           )}

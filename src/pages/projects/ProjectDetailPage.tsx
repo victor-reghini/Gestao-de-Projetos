@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MarkdownContent } from '@/components/common/MarkdownContent';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -330,9 +331,7 @@ export const ProjectDetailPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 glass-panel p-6 space-y-4">
               <h3 className="text-base font-bold text-white">Sobre o Projeto</h3>
-              <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                {project.description}
-              </p>
+              <MarkdownContent text={project.description} className="text-sm" emptyLabel="Sem descrição." />
 
               <div className="pt-4 border-t border-slate-800 space-y-2">
                 <div className="flex items-center justify-between">
