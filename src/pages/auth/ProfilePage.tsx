@@ -20,6 +20,7 @@ import {
   Terminal
 } from 'lucide-react';
 import { ImageCropperModal } from '@/components/profile/ImageCropperModal';
+import { ConnectedAccounts } from '@/components/profile/ConnectedAccounts';
 
 export const ProfilePage: React.FC = () => {
   const { user, isDemo, updateUser } = useAuth();
@@ -342,6 +343,8 @@ export const ProfilePage: React.FC = () => {
               {saving ? 'Salvando...' : 'Salvar Alterações'}
             </button>
           </form>
+
+          <ConnectedAccounts />
 
           {/* API Keys section */}
           <div className="mt-10 pt-6 border-t border-slate-800">
