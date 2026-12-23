@@ -411,3 +411,7 @@ A API identifica quem está logado por um **ID token do Firebase verificado no s
 ## Anexos nas atividades
 
 No modal da atividade, **Anexar** (ou arrastar arquivos) envia para o Firebase Storage em `attachments/{projetoId}/…` (até 25 MB por arquivo, 20 por atividade; exige login — não funciona no modo demonstração). Prévia no próprio modal para imagens, vídeo, áudio e PDF; outros formatos têm "Abrir / baixar". SVG não é pré-visualizado (pode conter script). Os links dos anexos só são devolvidos pela API a dono/membros do projeto; só links https do Firebase Storage são aceitos. A coluna `attachments` (JSONB) da tabela `task` é criada automaticamente.
+
+## Perfil público
+
+`/u/:idDoUsuario` mostra nome, foto e **apenas** os projetos (não arquivados) e ideias marcados como **públicos**, sem textos sensíveis. API: `GET /api/v1/users/:id/public`. Nunca expõe e-mail, membros ou dados privados; usuário inexistente e usuário sem nada público recebem o mesmo 404. O link aparece na página pública de cada projeto ("por … · ver perfil") e em Perfil → "Ver meu perfil".

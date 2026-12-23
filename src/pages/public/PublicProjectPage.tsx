@@ -122,6 +122,11 @@ export const PublicProjectPage: React.FC = () => {
             <span className="text-xs text-slate-400 font-mono">
               /p/{project.slug}
             </span>
+            {project.ownerName && (
+              <Link to={`/u/${project.ownerId}`} className="text-xs text-indigo-300 hover:text-indigo-200">
+                por {project.ownerName} · ver perfil
+              </Link>
+            )}
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
