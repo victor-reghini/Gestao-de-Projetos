@@ -763,7 +763,9 @@ describe('UI Components & Pages Tests', () => {
 
     const mobileHeader = container.querySelector('header.mobile-top-header');
     expect(mobileHeader).not.toBeNull();
-    expect(mobileHeader?.querySelectorAll('button').length).toBe(0);
+    // sem botões de ação; só o alternador de tema
+    const headerButtons = Array.from(mobileHeader?.querySelectorAll('button') || []);
+    expect(headerButtons.map(b => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/Mudar para o tema/)]);
 
     const mobileBottomNav = container.querySelector('nav.mobile-bottom-nav');
     expect(mobileBottomNav).not.toBeNull();

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ImageCropperModal } from '@/components/profile/ImageCropperModal';
 import { ConnectedAccounts } from '@/components/profile/ConnectedAccounts';
+import { AppearanceSettings } from '@/components/profile/AppearanceSettings';
 
 export const ProfilePage: React.FC = () => {
   const { user, isDemo, updateUser } = useAuth();
@@ -356,6 +357,8 @@ export const ProfilePage: React.FC = () => {
           )}
 
           <ConnectedAccounts />
+
+          <AppearanceSettings />
 
           {/* API Keys section */}
           <div className="mt-10 pt-6 border-t border-slate-800">

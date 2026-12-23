@@ -17,6 +17,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+      // Aplica o tema salvo antes da primeira pintura, para não "piscar" no tema errado.
+      (function () {
+        try {
+          var d = document.documentElement;
+          var saved = JSON.parse(localStorage.getItem('gestao_theme_tokens') || 'null');
+          if (saved && saved.theme) {
+            d.setAttribute('data-theme', saved.theme);
+            for (var k in saved.vars) d.style.setProperty(k, saved.vars[k]);
+            return;
+          }
+          var sys = JSON.parse(localStorage.getItem('gestao_system_settings') || 'null');
+          var app = JSON.parse(localStorage.getItem('gestao_appearance') || 'null');
+          var mode = app && app.mode;
+          var theme = mode === 'light' || mode === 'dark' ? mode
+            : mode === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : (sys && sys.theme === 'light' ? 'light' : 'dark');
+          d.setAttribute('data-theme', theme);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
     <div id="root"></div>

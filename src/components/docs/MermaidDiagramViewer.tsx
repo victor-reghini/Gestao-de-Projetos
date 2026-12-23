@@ -3,6 +3,7 @@ import mermaid from 'mermaid';
 import DOMPurify from 'dompurify';
 import { ProjectDocument } from '@/types';
 import { DocumentService } from '@/services/dbService';
+import { useSystemSettings } from '@/context/SystemSettingsContext';
 import { isChunkLoadError, reloadOnceForNewVersion } from '@/utils/chunkReload';
 import { 
   Network, 
@@ -117,16 +118,18 @@ export const MermaidDiagramViewer: React.FC<MermaidDiagramViewerProps> = ({
     }
   }, [selectedDoc, isEditing, isCreating]);
 
+  const { effectiveTheme } = useSystemSettings();
+
   useEffect(() => {
     mermaid.initialize({
       startOnLoad: false,
-      theme: 'dark',
+      theme: effectiveTheme === 'dark' ? 'dark' : 'default',
       securityLevel: 'strict',
       fontFamily: 'Inter, sans-serif',
       // Sem isto o Mermaid injeta o ícone de bomba "Syntax error in text" no fim da página; o erro é mostrado pelo próprio visualizador.
       suppressErrorRendering: true
     });
-  }, []);
+  }, [effectiveTheme]);
 
   const renderDiagram = async (code: string) => {
     setRenderError(null);
@@ -159,7 +162,7 @@ export const MermaidDiagramViewer: React.FC<MermaidDiagramViewerProps> = ({
     } else if (selectedDoc) {
       renderDiagram(selectedDoc.content);
     }
-  }, [selectedDoc, content, isEditing]);
+  }, [selectedDoc, content, isEditing, effectiveTheme]);
 
   const handleSelectDoc = (doc: ProjectDocument) => {
     setSelectedDocId(doc.id);
