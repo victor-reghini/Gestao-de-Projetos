@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS "public"."task" (
   "assignee_name" text,
   "resolution_note" text,
   "archived_at" timestamp with time zone,
+  "attachments" jsonb,
   CONSTRAINT "task_pkey" PRIMARY KEY (id)
 );
 
@@ -191,6 +192,7 @@ ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_id TEXT;
 ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS assignee_name TEXT;
 ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS resolution_note TEXT;
 ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE "public"."task" ADD COLUMN IF NOT EXISTS attachments JSONB;
 CREATE TABLE IF NOT EXISTS "public"."system_setting" (
   id TEXT PRIMARY KEY,
   theme TEXT NOT NULL DEFAULT 'dark',

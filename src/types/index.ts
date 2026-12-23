@@ -146,6 +146,19 @@ export interface ProjectColumn {
   updatedAt: string;
 }
 
+export interface TaskAttachment {
+  id: string;
+  name: string;
+  /** URL de download do Firebase Storage. */
+  url: string;
+  /** Caminho no bucket (para excluir o arquivo). */
+  path: string;
+  contentType: string;
+  size: number;
+  uploadedAt: string;
+  uploadedById?: string;
+}
+
 export interface Task {
   id: string;
   projectId: string;
@@ -163,6 +176,7 @@ export interface Task {
   resolutionNote?: string;
   /** Quando foi arquivada (ISO). Atividades arquivadas saem do quadro e das métricas. */
   archivedAt?: string | null;
+  attachments?: TaskAttachment[];
   createdById: string;
   createdByName?: string;
   createdAt: string;

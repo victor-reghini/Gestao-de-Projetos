@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Task, ProjectColumn, TaskPriority } from '@/types';
+import { Task, ProjectColumn, TaskPriority, TaskAttachment } from '@/types';
+import { AttachmentService } from '@/services/attachmentService';
+import { TaskAttachments } from './TaskAttachments';
 import { TaskService, ProjectService } from '@/services/dbService';
 import { AssignableUser, getAssignableUsers } from '@/utils/taskUtils';
 import { useAuth } from '@/context/AuthContext';
@@ -36,6 +38,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [priority, setPriority] = useState<TaskPriority>('MEDIA');
   const [dueDate, setDueDate] = useState('');
   const [concluded, setConcluded] = useState(false);
+  const [attachments, setAttachments] = useState<TaskAttachment[]>([]);
+  const sessionUploads = React.useRef<TaskAttachment[]>([]);
+  /** Anexos já salvos que o usuário tirou: o arquivo só sai do bucket quando a atividade é salva. */
+  const removedSaved = React.useRef<TaskAttachment[]>([]);
   const [assigneeId, setAssigneeId] = useState('');
   const [resolutionNote, setResolutionNote] = useState('');
   const [assignables, setAssignables] = useState<AssignableUser[]>([]);
@@ -53,6 +59,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setPriority(taskToEdit.priority);
       setDueDate(taskToEdit.dueDate || '');
       setConcluded(Boolean(taskToEdit.concluded));
+      setAttachments(taskToEdit.attachments || []);
       setAssigneeId(taskToEdit.assigneeId || '');
       setResolutionNote(taskToEdit.resolutionNote || '');
     } else {
@@ -64,9 +71,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setPriority('MEDIA');
       setDueDate('');
       setConcluded(isDoneColumn(initialCol));
+      setAttachments([]);
       setAssigneeId('');
       setResolutionNote('');
     }
+    sessionUploads.current = [];
+    removedSaved.current = [];
     setError(null);
   }, [isOpen, taskToEdit]);
 
@@ -86,6 +96,15 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setColumnId(defaultColumnId || columns[0].id);
     }
   }, [isOpen, columns, defaultColumnId, columnId]);
+
+  /** Fechar sem salvar apaga do Storage os arquivos enviados nesta sessão (não ficam órfãos). */
+  const closeWithoutSaving = () => {
+    for (const att of sessionUploads.current) {
+      if (attachments.some(a => a.id === att.id)) void AttachmentService.remove(att);
+    }
+    sessionUploads.current = [];
+    onClose();
+  };
 
   const handleColumnChange = (newColId: string) => {
     setColumnId(newColId);
@@ -123,8 +142,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           dueDate: dueDate || null,
           concluded,
           ...assigneeFields,
+          attachments,
           resolutionNote: resolutionNote.trim()
         });
+        sessionUploads.current = [];
+        await Promise.all(removedSaved.current.map(a => AttachmentService.remove(a)));
+        removedSaved.current = [];
         onSaved(updated, true);
       } else {
         const created = await TaskService.create({
@@ -136,6 +159,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           dueDate: dueDate || null,
           concluded,
           ...assigneeFields,
+          attachments,
           resolutionNote: resolutionNote.trim(),
           createdById: user?.id || 'demo-user-123',
           createdByName: user?.name || 'Victor Reghini'
@@ -155,7 +179,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     if (!taskToEdit) return;
     setLoading(true);
     try {
-      const archived = await TaskService.update(taskToEdit.id, { archivedAt: new Date().toISOString(), concluded: true, resolutionNote: resolutionNote.trim() });
+      const archived = await TaskService.update(taskToEdit.id, { archivedAt: new Date().toISOString(), concluded: true, resolutionNote: resolutionNote.trim(), attachments });
       onSaved(archived, true);
       onClose();
     } catch (err: any) {
@@ -169,6 +193,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     if (!taskToEdit) return;
     if (confirm('Deseja excluir esta atividade permanentemente?')) {
       await TaskService.delete(taskToEdit.id);
+      await Promise.all((taskToEdit.attachments || []).map(a => AttachmentService.remove(a)));
       if (onDelete) {
         onDelete(taskToEdit.id);
       } else {
@@ -187,7 +212,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             {taskToEdit ? 'Editar Atividade' : 'Nova Atividade no Kanban'}
           </h2>
           <button
-            onClick={onClose}
+            onClick={closeWithoutSaving}
             className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
@@ -302,6 +327,19 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             />
           </div>
 
+          <TaskAttachments
+            projectId={projectId}
+            attachments={attachments}
+            userId={user?.id}
+            onAdded={att => { sessionUploads.current.push(att); setAttachments(prev => [...prev, att]); }}
+            onRemoved={att => {
+              setAttachments(prev => prev.filter(a => a.id !== att.id));
+              // arquivo salvo antes só é apagado do bucket quando a atividade for salva; enviado agora, na hora
+              if (sessionUploads.current.some(a => a.id === att.id)) void AttachmentService.remove(att);
+              else removedSaved.current.push(att);
+            }}
+          />
+
           {(concluded || resolutionNote) && (
             <div className="form-group mb-0">
               <label className="form-label" htmlFor="task-resolution">Nota sobre a resolução</label>
@@ -342,7 +380,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={closeWithoutSaving}
                 className="btn btn-ghost"
               >
                 Cancelar
