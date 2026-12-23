@@ -1,3 +1,4 @@
+import { withConcludedAt } from '@/utils/taskUtils';
 import { describe, it, expect } from 'vitest';
 import type { Idea, InfraItem, Project, ProjectColumn, Task } from '@/types';
 import {
@@ -109,6 +110,46 @@ describe('métricas de atividades', () => {
   it('periodStart', () => {
     expect(periodStart('tudo', NOW)).toBeNull();
     expect(periodStart('7d', NOW)!.getDate()).toBe(17);
+  });
+});
+
+describe('data de conclusão', () => {
+  const projects = [proj('a')];
+  const mine = (ts: Task[]) => ({ ...base(), projects, tasks: ts });
+
+  it('concludedAt tem prioridade sobre updatedAt (editar depois de concluir não muda quando foi concluída)', () => {
+    const t = task('x', 'a', 'd', { createdAt: iso('2026-06-01'), concludedAt: iso('2026-12-10'), updatedAt: iso('2026-12-22') });
+    const r = computeTaskMetrics(mine([t]), projects, { ...DEFAULT_FILTERS, period: '7d' }, NOW);
+    expect(r.doneInPeriod).toBe(0); // concluída em 10/12, fora dos últimos 7 dias, mesmo editada em 22/12
+    const r30 = computeTaskMetrics(mine([t]), projects, DEFAULT_FILTERS, NOW);
+    expect(r30.doneInPeriod).toBe(1);
+  });
+
+  it('tempo até concluir: média e mediana, só das concluídas no período', () => {
+    const mk = (id: string, created: string, done: string) => task(id, 'a', 'd', { createdAt: iso(created), concludedAt: iso(done), updatedAt: iso(done) });
+    const r = computeTaskMetrics(mine([
+      mk('1', '2026-12-10', '2026-12-11'),   // 1 dia
+      mk('2', '2026-12-10', '2026-12-13'),   // 3 dias
+      mk('3', '2026-12-01', '2026-12-21'),   // 20 dias
+      mk('4', '2026-01-01', '2026-02-01')    // fora do período
+    ]), projects, DEFAULT_FILTERS, NOW);
+    expect(r.leadTime?.sample).toBe(3);
+    expect(r.leadTime?.medianDays).toBeCloseTo(3, 5);
+    expect(r.leadTime?.averageDays).toBeCloseTo(8, 5);
+  });
+
+  it('sem concluídas no período não há tempo médio', () => {
+    expect(computeTaskMetrics(mine([task('p', 'a', 'b')]), projects, DEFAULT_FILTERS, NOW).leadTime).toBeNull();
+  });
+
+  it('withConcludedAt: nasce ao concluir, persiste, some ao reabrir', () => {
+    const t0 = new Date('2026-12-01T10:00:00Z'), t1 = new Date('2026-12-05T10:00:00Z');
+    const open = { concluded: false, concludedAt: null };
+    const done = withConcludedAt(open, { concluded: true, concludedAt: null }, t0);
+    expect(done.concludedAt).toBe(t0.toISOString());
+    expect(withConcludedAt(done, { concluded: true, concludedAt: null }, t1).concludedAt).toBe(t0.toISOString());
+    expect(withConcludedAt(done, { concluded: false, concludedAt: done.concludedAt }, t1).concludedAt).toBeNull();
+    expect(withConcludedAt(withConcludedAt(done, { concluded: false, concludedAt: null }, t1), { concluded: true, concludedAt: null }, t1).concludedAt).toBe(t1.toISOString());
   });
 });
 

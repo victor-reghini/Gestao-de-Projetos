@@ -128,4 +128,24 @@ describe.skipIf(process.env.ALLOW_LIVE_DB_TESTS !== 'true' || !process.env.DATAB
   it('validateTaskPermission: sem identidade, negado', async () => {
     expect((await validateTaskPermission(task('t-dono', 'p-dono'), null)).allowed).toBe(false);
   });
+
+  it('data de conclusão: nasce ao concluir (hora do servidor), persiste e some ao reabrir', async () => {
+    const q = async () => (await getPool()!.query('SELECT concluded, concluded_at FROM task WHERE id=$1', ['t-conclusao'])).rows[0];
+    await persistTask(task('t-conclusao', 'p-dono'), 'dono');
+    expect((await q()).concluded_at).toBeNull();
+
+    await persistTask(task('t-conclusao', 'p-dono', { concluded: true, concludedAt: '1999-01-01T00:00:00Z' }), 'dono');
+    const first = (await q()).concluded_at as Date;
+    expect(first).toBeInstanceOf(Date);
+
+    await new Promise(r => setTimeout(r, 20));
+    await persistTask(task('t-conclusao', 'p-dono', { concluded: true, title: 'editada' }), 'dono');
+    expect(((await q()).concluded_at as Date).getTime()).toBe(first.getTime()); // editar não muda a data
+
+    await persistTask(task('t-conclusao', 'p-dono', { concluded: false }), 'dono');
+    expect((await q()).concluded_at).toBeNull();
+
+    await persistTask(task('t-conclusao', 'p-dono', { concluded: true }), 'dono');
+    expect(((await q()).concluded_at as Date).getTime()).toBeGreaterThan(first.getTime());
+  });
 });
