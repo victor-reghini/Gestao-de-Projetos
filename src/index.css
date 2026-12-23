@@ -69,6 +69,16 @@
   --accent-amber: #f59e0b;
   --accent-rose: #f43f5e;
   --accent-purple: #8b5cf6;
+  --violet-text: #c4b5fd;
+  /* Paleta categórica dos gráficos (distinguível entre si nos dois temas) */
+  --chart-1: #60a5fa;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #f472b6;
+  --chart-5: #a78bfa;
+  --chart-6: #22d3ee;
+  --chart-7: #fb923c;
+  --chart-muted: #64748b;
   --ok-300: #6ee7b7;
   --ok-400: #34d399;
   --warn-200: #fde68a;
@@ -134,6 +144,15 @@
   --primary-text: #1d4ed8;
   --primary-text-hover: #1e3a8a;
 
+  --violet-text: #6d28d9;
+  --chart-1: #2563eb;
+  --chart-2: #059669;
+  --chart-3: #d97706;
+  --chart-4: #db2777;
+  --chart-5: #7c3aed;
+  --chart-6: #0891b2;
+  --chart-7: #ea580c;
+  --chart-muted: #94a3b8;
   --ok-300: #047857;
   --ok-400: #047857;
   --warn-200: #78350f;
