@@ -6,6 +6,9 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { IdeaService } from '@/services/dbService';
 import { loadPortfolioData, PortfolioData } from '@/services/portfolioService';
+import { IntegrationService } from '@/services/integrationService';
+import type { IntegrationResult } from '@/types/integrations';
+import { FinanceLive } from './FinanceLive';
 import { Idea, Project, ProjectCategory } from '@/types';
 import { NewProjectModal } from '@/pages/projects/NewProjectModal';
 import { IdeaModal } from '@/pages/ideas/IdeaModal';
@@ -14,6 +17,7 @@ import {
   DEFAULT_FILTERS, DashboardData, DashboardFilters, PERIODS, PeriodKey,
   computeCostMetrics, computeFeedbackMetrics, computeIdeaMetrics, computeProjectMetrics, computeTaskMetrics, filterProjects
 } from '@/utils/dashboardMetrics';
+import { PROVIDER_INFO } from '@/data/integrationProviders';
 import { INFRA_CATEGORY_LABEL, STATUS_META, formatBRL } from '@/utils/portfolioUtils';
 import '@/styles/central.css';
 
@@ -37,7 +41,7 @@ const Kpi: React.FC<{ label: string; value: React.ReactNode; sub?: React.ReactNo
 );
 
 export const DashboardPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
   const [data, setData] = useState<DashboardData>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +64,19 @@ export const DashboardPage: React.FC = () => {
   }, [user?.id]);
 
   useEffect(() => { load(); }, [load]);
+
+  const [live, setLive] = useState<IntegrationResult[] | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const loadLive = useCallback(async () => {
+    if (isDemo) return;
+    setLiveLoading(true); setLiveError(null);
+    const r = await IntegrationService.data();
+    if (r.ok) setLive(r.value); else setLiveError(r.error);
+    setLiveLoading(false);
+  }, [isDemo]);
+  // Só consulta os serviços externos quando a aba Financeiro é aberta (e uma vez por visita).
+  useEffect(() => { if (tab === 'financeiro' && live === null && !liveLoading && !liveError) loadLive(); }, [tab, live, liveLoading, liveError, loadLive]);
 
   const set = <K extends keyof DashboardFilters>(key: K, value: DashboardFilters[K]) => setFilters(f => ({ ...f, [key]: value }));
   const isDefault = JSON.stringify(filters) === JSON.stringify(DEFAULT_FILTERS);
@@ -277,6 +294,9 @@ export const DashboardPage: React.FC = () => {
 
       {!loading && !noProjects && tab === 'financeiro' && (
         <>
+          <FinanceLive results={live} loading={liveLoading} error={liveError} demo={Boolean(isDemo)} onRefresh={loadLive} />
+
+          <h2 className="dash-section-title">Custos estimados pelas fichas técnicas dos projetos</h2>
           <div className="cx-kpis">
             <Kpi label="Custo mensal" icon={<Wallet className="w-3.5 h-3.5" />} value={formatBRL(costs.monthly)} sub={`${formatBRL(costs.summary.confirmed)} confirmado · ${formatBRL(costs.summary.estimated)} estimado`} />
             <Kpi label="Custo anual" icon={<Wallet className="w-3.5 h-3.5" />} value={formatBRL(costs.yearly)} sub="mensal x 12" />
@@ -320,11 +340,19 @@ export const DashboardPage: React.FC = () => {
               <h2><Plug className="w-4 h-4" /> Fontes de dados</h2>
               <ul className="dash-list">
                 <li><span className="dash-dot" style={{ background: 'var(--ok-400)' }} /><span className="flex-1">Ficha técnica dos projetos</span><span className="cx-chip cx-chip-emerald">ativa</span></li>
-                {['Stripe (receitas)', 'Netlify', 'Hostinger', 'Firebase / Google Cloud'].map(n => (
-                  <li key={n}><span className="dash-dot" style={{ background: 'var(--chart-muted)' }} /><span className="flex-1">{n}</span><span className="cx-chip cx-chip-slate">não conectada</span></li>
-                ))}
+                {(['stripe', 'hostinger', 'netlify'] as const).map(id => {
+                  const r = live?.find(x => x.provider === id);
+                  return (
+                    <li key={id}>
+                      <span className="dash-dot" style={{ background: r ? (r.ok ? 'var(--ok-400)' : 'var(--danger-400)') : 'var(--chart-muted)' }} />
+                      <span className="flex-1">{PROVIDER_INFO[id].name}</span>
+                      {r ? (r.ok ? <span className="cx-chip cx-chip-emerald">conectada</span> : <span className="cx-chip cx-chip-rose">com erro</span>) : <span className="cx-chip cx-chip-slate">{live === null ? '—' : 'não conectada'}</span>}
+                    </li>
+                  );
+                })}
+                <li><span className="dash-dot" style={{ background: 'var(--chart-muted)' }} /><span className="flex-1">Firebase / Google Cloud</span><span className="cx-chip cx-chip-slate">manual (ficha técnica)</span></li>
               </ul>
-              <p className="cx-muted">Hoje os valores vêm do que está nas fichas técnicas. Receitas e faturas reais entram quando as integrações forem conectadas.</p>
+              <p className="cx-muted">Os custos dos gráficos ao lado vêm das fichas técnicas. Receita e assinaturas reais vêm das integrações conectadas (acima).</p>
             </section>
           </div>
         </>

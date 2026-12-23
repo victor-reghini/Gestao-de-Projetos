@@ -3,6 +3,7 @@ import {
   persistProject, persistTask, persistColumn, persistDocument, persistSuggestion, persistBugReport,
   deleteCloudSqlSuggestion, deleteCloudSqlTask, getUserByApiToken, validateTaskPermission, getPool
 } from '../services/server/cloudSqlDb';
+import { listIntegrationCredentials, saveIntegrationCredential, deleteIntegrationCredential, recordIntegrationResult } from '../services/server/cloudSqlDb';
 import { filterSyncPayload } from '../services/server/access';
 
 const now = new Date().toISOString();
@@ -127,5 +128,24 @@ describe.skipIf(process.env.ALLOW_LIVE_DB_TESTS !== 'true' || !process.env.DATAB
 
   it('validateTaskPermission: sem identidade, negado', async () => {
     expect((await validateTaskPermission(task('t-dono', 'p-dono'), null)).allowed).toBe(false);
+  });
+
+  it('credenciais de integração: cada dona/o só enxerga as próprias; regravar troca o segredo; erro fica registrado', async () => {
+    await saveIntegrationCredential('dono', 'stripe', 'v1.a.b.c', 'Conta real', '…1234');
+    await saveIntegrationCredential('outro', 'stripe', 'v1.x.y.z', 'Modo de teste', '…9999');
+    const dono = await listIntegrationCredentials('dono');
+    expect(dono).toHaveLength(1);
+    expect(dono![0]).toMatchObject({ provider: 'stripe', secretEnc: 'v1.a.b.c', hint: '…1234', lastError: null });
+    expect((await listIntegrationCredentials('outro'))![0].secretEnc).toBe('v1.x.y.z');
+
+    await recordIntegrationResult('dono', 'stripe', 'Stripe: token recusado');
+    expect((await listIntegrationCredentials('dono'))![0].lastError).toBe('Stripe: token recusado');
+    await saveIntegrationCredential('dono', 'stripe', 'v1.novo.b.c', 'Conta real', '…5678');
+    const again = (await listIntegrationCredentials('dono'))![0];
+    expect(again).toMatchObject({ secretEnc: 'v1.novo.b.c', hint: '…5678', lastError: null });
+
+    await deleteIntegrationCredential('dono', 'stripe');
+    expect(await listIntegrationCredentials('dono')).toEqual([]);
+    expect(await listIntegrationCredentials('outro')).toHaveLength(1);
   });
 });

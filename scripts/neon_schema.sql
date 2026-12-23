@@ -250,3 +250,16 @@ CREATE INDEX IF NOT EXISTS "suggestion_projectId_idx" ON public.suggestion USING
 CREATE INDEX IF NOT EXISTS "task_columnId_idx" ON public.task USING btree (column_id);
 CREATE INDEX IF NOT EXISTS "task_createdById_idx" ON public.task USING btree (created_by_id);
 CREATE INDEX IF NOT EXISTS "task_projectId_idx" ON public.task USING btree (project_id);
+
+-- Credenciais de integrações financeiras (token CIFRADO no servidor; nunca em texto puro)
+CREATE TABLE IF NOT EXISTS "public"."integration_credential" (
+  owner_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  secret_enc TEXT NOT NULL,
+  label TEXT,
+  hint TEXT,
+  connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_sync_at TIMESTAMPTZ,
+  last_error TEXT,
+  PRIMARY KEY (owner_id, provider)
+);

@@ -22,6 +22,17 @@ O **Gestor de Projetos e Ideias** é uma plataforma moderna concebida para centr
 
 ---
 
+## 💳 Integrações financeiras (Stripe, Hostinger, Netlify)
+
+Em *Meu Perfil → Integrações financeiras* cada pessoa conecta os próprios serviços com tokens **somente leitura**; o dashboard (aba Financeiro) mostra os dados reais.
+
+- **Stripe:** chave restrita (`rk_live_…`) com leitura de Saldo e Assinaturas → receita bruta/líquida por mês, taxas, reembolsos, MRR e saldo.
+- **Hostinger:** token da API (hPanel → Conta → API) → assinaturas, preço de renovação, custo mensal e próxima cobrança.
+- **Netlify:** token pessoal → plano, sites, colaboradores e minutos de build (a Netlify não expõe o valor da fatura pela API).
+- **Firebase / Google Cloud:** sem API simples de custo (exige exportar o faturamento para o BigQuery); use a ficha técnica do projeto.
+
+**Segurança:** o token é testado no provedor e guardado **cifrado** (AES-256-GCM, com o dono e o provedor como dado autenticado) na tabela `integration_credential`; ele nunca volta para o navegador (só os 4 últimos caracteres). A chave de criptografia vem de `INTEGRATIONS_SECRET` (recomendado, defina no Netlify) ou, se ausente, é derivada de `DATABASE_URL`; trocá-la invalida os tokens salvos (basta informá-los de novo). As rotas `/api/v1/integrations/*` exigem login de verdade (Firebase); token de API e `X-User-Id` não valem. Nada é consultado fora da aba Financeiro.
+
 ## 🎨 Temas e cores
 
 - **Claro, escuro ou automático** (segue o sistema operacional): cada pessoa escolhe em *Meu Perfil → Aparência* ou pelo botão sol/lua no menu. A escolha fica neste navegador; sem escolha vale o padrão definido pelo superusuário.
