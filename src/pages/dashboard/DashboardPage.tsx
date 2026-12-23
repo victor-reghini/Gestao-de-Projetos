@@ -9,6 +9,7 @@ import { loadPortfolioData, PortfolioData } from '@/services/portfolioService';
 import { IntegrationService } from '@/services/integrationService';
 import type { IntegrationResult } from '@/types/integrations';
 import { FinanceLive } from './FinanceLive';
+import { LedgerPanel } from './LedgerPanel';
 import { Idea, Project, ProjectCategory } from '@/types';
 import { NewProjectModal } from '@/pages/projects/NewProjectModal';
 import { IdeaModal } from '@/pages/ideas/IdeaModal';
@@ -303,6 +304,8 @@ export const DashboardPage: React.FC = () => {
       {!loading && !noProjects && tab === 'financeiro' && (
         <>
           <FinanceLive results={live} loading={liveLoading} error={liveError} demo={Boolean(isDemo)} onRefresh={loadLive} />
+
+          <LedgerPanel demo={Boolean(isDemo)} projects={data.projects.map(p => ({ id: p.id, name: p.name }))} />
 
           <h2 className="dash-section-title">Custos estimados pelas fichas técnicas dos projetos</h2>
           <div className="cx-kpis">

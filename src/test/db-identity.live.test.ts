@@ -3,7 +3,7 @@ import {
   persistProject, persistTask, persistColumn, persistDocument, persistSuggestion, persistBugReport,
   deleteCloudSqlSuggestion, deleteCloudSqlTask, getUserByApiToken, validateTaskPermission, getPool
 } from '../services/server/cloudSqlDb';
-import { listIntegrationCredentials, saveIntegrationCredential, deleteIntegrationCredential, recordIntegrationResult } from '../services/server/cloudSqlDb';
+import { listLedgerEntries, createLedgerEntry, updateLedgerEntry, deleteLedgerEntry, listIntegrationCredentials, saveIntegrationCredential, deleteIntegrationCredential, recordIntegrationResult } from '../services/server/cloudSqlDb';
 import { filterSyncPayload } from '../services/server/access';
 
 const now = new Date().toISOString();
@@ -167,5 +167,26 @@ describe.skipIf(process.env.ALLOW_LIVE_DB_TESTS !== 'true' || !process.env.DATAB
 
     await persistTask(task('t-conclusao', 'p-dono', { concluded: true }), 'dono');
     expect(((await q()).concluded_at as Date).getTime()).toBeGreaterThan(first.getTime());
+  });
+
+  it('registro manual: valores e datas voltam como foram gravados; só o dono lê, altera e apaga', async () => {
+    const base = { kind: 'cost' as const, name: 'Firebase', tool: 'Firebase / Google Cloud', amount: 42.5, currency: 'BRL', recurrence: 'monthly' as const, startDate: '2026-01-31', endDate: null, projectId: null, notes: 'Blaze' };
+    const a = await createLedgerEntry('dono', 'led_a', base);
+    expect(a).toMatchObject({ id: 'led_a', amount: 42.5, startDate: '2026-01-31', endDate: null, notes: 'Blaze' });
+    await createLedgerEntry('outro', 'led_b', { ...base, name: 'Do outro' });
+
+    const dono = await listLedgerEntries('dono');
+    expect(dono!.map(r => r.id)).toEqual(['led_a']);
+    expect(typeof dono![0].amount).toBe('number');
+
+    expect(await updateLedgerEntry('outro', 'led_a', { ...base, name: 'invadido' })).toBeNull();
+    const up = await updateLedgerEntry('dono', 'led_a', { ...base, amount: 50, endDate: '2026-12-31' });
+    expect(up).toMatchObject({ amount: 50, endDate: '2026-12-31', startDate: '2026-01-31' });
+
+    expect(await deleteLedgerEntry('outro', 'led_a')).toBe(false);
+    expect(await deleteLedgerEntry('dono', 'led_a')).toBe(true);
+    expect(await deleteLedgerEntry('dono', 'led_a')).toBe(false);
+    expect((await listLedgerEntries('outro'))!.map(r => r.id)).toEqual(['led_b']);
+    await expect(createLedgerEntry('dono', 'led_c', { ...base, amount: -1 })).rejects.toThrow();
   });
 });

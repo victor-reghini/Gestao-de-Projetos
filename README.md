@@ -37,6 +37,14 @@ Em *Meu Perfil → Integrações financeiras* cada pessoa conecta os próprios s
 
 Cada atividade guarda `concludedAt` (somente leitura): o servidor registra a data ao concluir, mantém enquanto estiver concluída (editar não muda) e apaga ao reabrir. Atividades já concluídas antes do campo existir receberam a última alteração como aproximação. O dashboard usa esse campo em "concluídas no período", no gráfico e no tempo até concluir (mediana e média).
 
+## 🧾 Registro manual de custos e receitas
+
+Na aba *Financeiro* do dashboard, para o que não tem API (Firebase/Google Cloud, domínios, assinaturas avulsas, receitas fora da Stripe). Cada lançamento tem tipo (custo/receita), descrição, ferramenta, valor, moeda, recorrência (mensal, anual ou avulso), primeira cobrança, término opcional e projeto opcional.
+
+- **Totais:** custo e receita recorrentes por mês (anual ÷ 12; avulsos e encerrados não entram), resultado, gráfico dos últimos 12 meses (anual cobra no mês do aniversário, avulso no mês da data), custo por ferramenta e cobranças dos próximos 60 dias. Moedas nunca são somadas entre si.
+- **Privacidade:** tabela `ledger_entry` no Neon (criada sozinha no primeiro uso). As rotas `/api/v1/ledger` exigem login Firebase verificado (token de API e `X-User-Id` não valem) e filtram sempre pelo dono, que vem do token. No modo demonstração os lançamentos ficam só no navegador, criptografados.
+- **Sem contar em dobro:** não lance aqui o que já vem das integrações (Stripe, Hostinger).
+
 ## 🎨 Temas e cores
 
 - **Claro, escuro ou automático** (segue o sistema operacional): cada pessoa escolhe em *Meu Perfil → Aparência* ou pelo botão sol/lua no menu. A escolha fica neste navegador; sem escolha vale o padrão definido pelo superusuário.

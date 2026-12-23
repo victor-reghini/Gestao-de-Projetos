@@ -39,7 +39,7 @@ const StripeBlock: React.FC<{ s: StripeSummary }> = ({ s }) => {
   const last12 = s.months.reduce((a, m) => ({ gross: a.gross + m.gross, net: a.net + m.net }), { gross: 0, net: 0 });
   return (
     <>
-      <div className="cx-kpis dash-kpis">
+      <div className="cx-kpis cx-kpis-money">
         <Stat label="Receita líquida (mês atual)" value={money(current.net, s.currency)} sub={`bruta ${money(current.gross, s.currency)} · taxas ${money(current.fees, s.currency)} · reembolsos ${money(current.refunds, s.currency)}`} />
         <Stat label="Receita recorrente (MRR)" value={s.mrr === null ? '—' : money(s.mrr, s.currency)} sub={s.activeSubscriptions === null ? 'sem permissão para assinaturas' : `${s.activeSubscriptions} assinaturas ativas`} />
         <Stat label="Últimos 12 meses" value={money(last12.net, s.currency)} sub={`líquida · bruta ${money(last12.gross, s.currency)}`} />

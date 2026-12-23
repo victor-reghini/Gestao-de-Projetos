@@ -266,3 +266,22 @@ CREATE TABLE IF NOT EXISTS "public"."integration_credential" (
   last_error TEXT,
   PRIMARY KEY (owner_id, provider)
 );
+
+-- Registro manual de custos e receitas (ferramentas sem API). Criada também sob demanda pelo servidor.
+CREATE TABLE IF NOT EXISTS "public"."ledger_entry" (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('cost', 'revenue')),
+  name TEXT NOT NULL,
+  tool TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+  currency TEXT NOT NULL DEFAULT 'BRL',
+  recurrence TEXT NOT NULL CHECK (recurrence IN ('monthly', 'yearly', 'once')),
+  start_date DATE NOT NULL,
+  end_date DATE,
+  project_id TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ledger_entry_owner_idx ON "public"."ledger_entry" (owner_id);

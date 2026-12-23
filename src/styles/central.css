@@ -170,3 +170,6 @@
   .dash-list .cx-muted, .dash-list .cx-warn { white-space: normal; }
   .dash-filters label, .dash-filters .select { width: 100%; }
 }
+
+/* KPIs com valores em dinheiro: encolhem no celular em vez de estourar o cartão */
+.cx-kpis-money .cx-kpi-value { font-size: clamp(1.1rem, 5.2vw, 1.6rem); overflow-wrap: anywhere; }
