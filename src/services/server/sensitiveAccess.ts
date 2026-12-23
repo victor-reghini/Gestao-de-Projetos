@@ -42,8 +42,21 @@ export function getFirebaseProjectId(): string | undefined {
 
 const b64 = (s: string) => Buffer.from(s, 'base64url');
 
+export interface FirebaseClaims {
+  uid: string;
+  email?: string;
+  emailVerified?: boolean;
+  name?: string;
+  picture?: string;
+}
+
 /** Retorna o uid do ID token do Firebase se (e somente se) ele for válido para este projeto. */
 export async function verifyFirebaseIdToken(token: string | undefined, deps: TokenVerifyDeps = {}): Promise<string | null> {
+  return (await verifyFirebaseIdTokenClaims(token, deps))?.uid ?? null;
+}
+
+/** Igual a verifyFirebaseIdToken, mas devolve também e-mail, nome e foto (já verificados). */
+export async function verifyFirebaseIdTokenClaims(token: string | undefined, deps: TokenVerifyDeps = {}): Promise<FirebaseClaims | null> {
   if (!token) return null;
   const projectId = deps.projectId ?? getFirebaseProjectId();
   if (!projectId) return null;
@@ -65,7 +78,14 @@ export async function verifyFirebaseIdToken(token: string | undefined, deps: Tok
     const jwk = keys.find(k => k.kid === header.kid);
     if (!jwk) return null;
     const ok = cryptoVerify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), createPublicKey({ key: jwk, format: 'jwk' }), b64(parts[2]));
-    return ok ? payload.sub : null;
+    if (!ok) return null;
+    return {
+      uid: payload.sub,
+      email: typeof payload.email === 'string' ? payload.email : undefined,
+      emailVerified: payload.email_verified === true,
+      name: typeof payload.name === 'string' ? payload.name : undefined,
+      picture: typeof payload.picture === 'string' ? payload.picture : undefined
+    };
   } catch {
     return null;
   }

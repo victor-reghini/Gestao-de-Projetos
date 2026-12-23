@@ -415,3 +415,24 @@ No modal da atividade, **Anexar** (ou arrastar arquivos) envia para o Firebase S
 ## Perfil público
 
 `/u/:idDoUsuario` mostra nome, foto e **apenas** os projetos (não arquivados) e ideias marcados como **públicos**, sem textos sensíveis. API: `GET /api/v1/users/:id/public`. Nunca expõe e-mail, membros ou dados privados; usuário inexistente e usuário sem nada público recebem o mesmo 404. O link aparece na página pública de cada projeto ("por … · ver perfil") e em Perfil → "Ver meu perfil".
+
+## Segurança da API (identidade verificada)
+
+Quem chama a API é identificado **somente** por:
+
+- `X-Firebase-Token`: ID token do Firebase, com assinatura, projeto e validade conferidos no servidor (precisa de `FIREBASE_PROJECT_ID` no Netlify); ou
+- `Authorization: Bearer gp_…` / `X-Api-Token`: token de API do usuário.
+
+`X-User-Id`, `userId` na URL e `requestingUserId` no corpo **são ignorados** (o uid de uma pessoa aparece em dados públicos, então não é segredo).
+
+| Rota | Sem login / forjado | Logado |
+|---|---|---|
+| Escritas (`/api/v1/cloudsql/sync-*`, `delete-*`, `sync-all`, `sync-user`, `system-settings`) | `401` | só no que o usuário tem permissão (dono, membro com edição, superusuário) |
+| Leituras (`/api/v1/cloudsql/*`, `/api/v1/projects…`) | só projetos **públicos**, sem membros, ficha técnica nem links privados; e-mail de quem enviou sugestão/bug oculto | o que é dele ou dos projetos de que participa |
+| `/api/v1/user/api-token` | `401` | só o próprio token (e só com login do Firebase) |
+| Envio de sugestão/bug | aberto a visitantes em projetos não privados (só cria; autoria e status não são escolhidos pelo remetente) | idem; a equipe do projeto também altera o status |
+
+- Os tokens de demonstração `gp_live_demo_token_123` e `gp_test_*` só funcionam **sem banco** (dev/testes); com o Neon configurado são ignorados.
+- E-mail só dá poder (superusuário) quando o Firebase o marcou como **verificado**.
+- O modo demonstração do site continua local: sem login, as gravações no servidor são recusadas e os dados ficam no navegador.
+- Teste contra Postgres real (descartável): `ALLOW_LIVE_DB_TESTS=true DATABASE_URL=… npx vitest run src/test/db-identity.live.test.ts`.

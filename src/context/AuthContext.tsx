@@ -15,7 +15,7 @@ import { User } from '@/types';
 import { SystemSettingsService } from '@/services/systemSettingsService';
 import { CloudSqlService } from '@/services/cloudSqlService';
 import { setActiveStorageUserId } from '@/services/storageCrypto';
-import { setCachedIdToken } from '@/services/authToken';
+import { setCachedIdToken, setIdTokenProvider } from '@/services/authToken';
 
 interface AuthContextType {
   user: User | null;
@@ -86,6 +86,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       // Mantém o ID token em dia (o Firebase o renova sozinho): o servidor o usa para liberar textos sensíveis.
+      setIdTokenProvider(async () => (auth.currentUser ? auth.currentUser.getIdToken() : null));
       const unsubscribeToken = onIdTokenChanged(auth, async (fbUser) => {
         try {
           setCachedIdToken(fbUser ? await fbUser.getIdToken() : null);
@@ -120,7 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       });
 
-      return () => { unsubscribe(); unsubscribeToken(); };
+      return () => { unsubscribe(); unsubscribeToken(); setIdTokenProvider(null); };
     } catch (err) {
       console.warn('Firebase auth init error:', err);
       setLoading(false);

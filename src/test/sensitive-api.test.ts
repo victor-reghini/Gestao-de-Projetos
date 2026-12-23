@@ -11,6 +11,7 @@ vi.mock('../services/server/cloudSqlDb', async importOriginal => {
   return {
     ...real,
     fetchCloudSqlTasks: vi.fn(async () => [SECRET_TASK]),
+    fetchCloudSqlProjects: vi.fn(async () => [{ id: 'p1', ownerId: 'dono', visibility: 'PUBLIC', links: [] }]),
     fetchViewableProjectIds: vi.fn(async (_ids: string[], uid: string) => ({ ids: new Set(uid === 'dono' ? ['p1'] : []) }))
   };
 });
