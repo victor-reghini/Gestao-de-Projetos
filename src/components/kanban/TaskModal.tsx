@@ -5,7 +5,7 @@ import { AssignableUser, getAssignableUsers } from '@/utils/taskUtils';
 import { useAuth } from '@/context/AuthContext';
 import { isDoneColumn } from '@/utils/columnUtils';
 import { validateTaskData } from '@/utils/validationUtils';
-import { X, Calendar, Trash2, CheckCircle2 } from 'lucide-react';
+import { X, Calendar, Trash2, CheckCircle2, Archive } from 'lucide-react';
 import { MarkdownField } from '@/components/common/MarkdownField';
 
 interface TaskModalProps {
@@ -146,6 +146,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       onClose();
     } catch (err: any) {
       setError(err.message || 'Erro ao salvar atividade.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleArchive = async () => {
+    if (!taskToEdit) return;
+    setLoading(true);
+    try {
+      const archived = await TaskService.update(taskToEdit.id, { archivedAt: new Date().toISOString(), concluded: true, resolutionNote: resolutionNote.trim() });
+      onSaved(archived, true);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Erro ao arquivar atividade.');
     } finally {
       setLoading(false);
     }
@@ -303,13 +317,26 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
           <div className="flex items-center justify-between pt-4 border-t border-slate-800">
             {taskToEdit ? (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="btn btn-danger btn-sm flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Excluir
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="btn btn-danger btn-sm flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Excluir
+                </button>
+                {concluded && (
+                  <button
+                    type="button"
+                    onClick={handleArchive}
+                    disabled={loading}
+                    className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                    title="Tira a atividade do quadro e das métricas; dá para restaurar depois"
+                  >
+                    <Archive className="w-3.5 h-3.5" /> Arquivar
+                  </button>
+                )}
+              </div>
             ) : <div />}
 
             <div className="flex items-center gap-2">

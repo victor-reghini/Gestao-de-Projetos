@@ -849,11 +849,13 @@ export async function handleApiRequest(opts: ApiRequestOptions): Promise<ApiResp
               body: JSON.stringify({ success: false, error: `Projeto '${slugOrId}' não encontrado.` })
             };
           }
-          const tasks = await fetchCloudSqlTasks(proj.id);
+          const allProjectTasks = (await fetchCloudSqlTasks(proj.id)) || [];
+          // Arquivadas ficam fora por padrão (como no quadro); ?includeArchived=true traz tudo.
+          const tasks = queryParams.includeArchived === 'true' ? allProjectTasks : allProjectTasks.filter(t => !t.archivedAt);
           return {
             statusCode: 200,
             headers: corsHeaders,
-            body: JSON.stringify({ success: true, data: tasks || [] })
+            body: JSON.stringify({ success: true, data: tasks })
           };
         }
 

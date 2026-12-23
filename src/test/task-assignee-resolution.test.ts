@@ -81,3 +81,39 @@ describe('TaskService (modo local)', () => {
     expect(reloaded.resolutionNote).toBe('Resolvido');
   });
 });
+
+describe('arquivamento', () => {
+  it('regra dos 30 dias só vale para concluídas, paradas e ainda não arquivadas', async () => {
+    const { shouldAutoArchive } = await import('@/utils/taskUtils');
+    const now = new Date('2026-06-30T12:00:00Z');
+    const done = new Set(['col-done']);
+    const base = { archivedAt: null, concluded: true, columnId: 'col-1', createdAt: '2026-01-01T00:00:00Z' };
+    expect(shouldAutoArchive({ ...base, updatedAt: '2026-05-01T00:00:00Z' }, done, now)).toBe(true);
+    expect(shouldAutoArchive({ ...base, updatedAt: '2026-06-10T00:00:00Z' }, done, now)).toBe(false);
+    expect(shouldAutoArchive({ ...base, concluded: false, updatedAt: '2026-01-01T00:00:00Z' }, done, now)).toBe(false);
+    expect(shouldAutoArchive({ ...base, archivedAt: '2026-06-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }, done, now)).toBe(false);
+    expect(shouldAutoArchive({ ...base, concluded: undefined as any, columnId: 'col-done', updatedAt: '2026-01-01T00:00:00Z' }, done, now)).toBe(true);
+  });
+
+  it('arquivar tira a atividade da listagem padrão; includeArchived e restaurar a trazem de volta', async () => {
+    const { TaskService, ColumnService } = await import('@/services/dbService');
+    const t = await TaskService.create({ projectId: 'proj-arq', columnId: 'col-1', title: 'Arquivável', description: '', priority: 'MEDIA', createdById: 'demo-user-123', createdByName: 'V' } as any);
+    expect((await TaskService.getByProject('proj-arq')).map(x => x.id)).toContain(t.id);
+    await TaskService.update(t.id, { concluded: true, archivedAt: new Date().toISOString() });
+    expect((await TaskService.getByProject('proj-arq')).map(x => x.id)).not.toContain(t.id);
+    expect((await TaskService.getByProject('proj-arq', { includeArchived: true })).map(x => x.id)).toContain(t.id);
+    await TaskService.update(t.id, { archivedAt: null });
+    expect((await TaskService.getByProject('proj-arq')).map(x => x.id)).toContain(t.id);
+    void ColumnService;
+  });
+
+  it('autoArchiveStale arquiva só as paradas há mais de 30 dias', async () => {
+    const { TaskService } = await import('@/services/dbService');
+    const old = await TaskService.create({ projectId: 'proj-arq2', columnId: 'col-1', title: 'Velha', description: '', priority: 'MEDIA', concluded: true, createdById: 'demo-user-123', createdByName: 'V' } as any);
+    const fresh = await TaskService.create({ projectId: 'proj-arq2', columnId: 'col-1', title: 'Nova', description: '', priority: 'MEDIA', concluded: true, createdById: 'demo-user-123', createdByName: 'V' } as any);
+    const list = [{ ...old, updatedAt: new Date(Date.now() - 45 * 86400000).toISOString() }, fresh];
+    const result = await TaskService.autoArchiveStale(list as any, []);
+    expect(result.find(t => t.id === old.id)?.archivedAt).toBeTruthy();
+    expect(result.find(t => t.id === fresh.id)?.archivedAt ?? null).toBeNull();
+  });
+});

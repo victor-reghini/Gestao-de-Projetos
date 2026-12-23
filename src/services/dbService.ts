@@ -20,6 +20,7 @@ import {
 } from './storageCrypto';
 import { slugify } from '@/utils/validationUtils';
 import { isDoneColumn, getCompositeColumnKey, generateColumnId } from '@/utils/columnUtils';
+import { shouldAutoArchive } from '@/utils/taskUtils';
 
 export { slugify };
 
@@ -862,7 +863,13 @@ export const ColumnService = {
 
 // --- TASKS SERVICE ---
 export const TaskService = {
-  async getByProject(projectId: string): Promise<Task[]> {
+  /** Por padrão NÃO inclui atividades arquivadas (quadro, métricas e dashboards ignoram arquivadas). */
+  async getByProject(projectId: string, options?: { includeArchived?: boolean }): Promise<Task[]> {
+    const all = await TaskService.fetchAllByProject(projectId);
+    return options?.includeArchived ? all : all.filter(t => !t.archivedAt);
+  },
+
+  async fetchAllByProject(projectId: string): Promise<Task[]> {
     const connected = isUserConnected();
 
     if (connected) {
@@ -883,6 +890,23 @@ export const TaskService = {
     const allTasks = getLocalData<Task>('tasks', initialTasks);
     const localTasks = allTasks.filter(t => t.projectId === projectId).sort((a, b) => a.position - b.position);
     return localTasks;
+  },
+
+  /** Arquiva as concluídas e paradas há mais de 30 dias. Falhas de permissão/rede são ignoradas (tenta de novo na próxima abertura). */
+  async autoArchiveStale(tasks: Task[], columns: ProjectColumn[], requestingUserId?: string): Promise<Task[]> {
+    const doneColumnIds = new Set(columns.filter(isDoneColumn).map(c => c.id));
+    const stale = tasks.filter(t => shouldAutoArchive(t, doneColumnIds));
+    if (stale.length === 0) return tasks;
+    const archivedAt = new Date().toISOString();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    for (const task of stale) {
+      try {
+        byId.set(task.id, await TaskService.update(task.id, { archivedAt }, requestingUserId));
+      } catch {
+        // sem permissão (visualizador) ou banco indisponível
+      }
+    }
+    return tasks.map(t => byId.get(t.id) ?? t);
   },
 
   async create(data: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'position'> & { position?: number }, requestingUserId?: string): Promise<Task> {

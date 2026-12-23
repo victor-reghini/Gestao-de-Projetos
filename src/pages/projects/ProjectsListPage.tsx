@@ -17,7 +17,7 @@ import {
   Sparkles,
   CheckCircle2,
   ArrowUpDown,
-  Clock
+  Clock,
 } from 'lucide-react';
 import { NewProjectModal } from './NewProjectModal';
 import { ProjectColumnProgressBar } from '@/components/project/ProjectColumnProgressBar';
@@ -54,6 +54,7 @@ export const ProjectsListPage: React.FC = () => {
   const { user } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [archivedCounts, setArchivedCounts] = useState<Record<string, number>>({});
   const [columns, setColumns] = useState<ProjectColumn[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [bugs, setBugs] = useState<BugReport[]>([]);
@@ -74,12 +75,17 @@ export const ProjectsListPage: React.FC = () => {
 
       if (projs.length > 0) {
         const [tasksArr, colsArr, sugArr, bugArr] = await Promise.all([
-          Promise.all(projs.map(p => TaskService.getByProject(p.id))),
+          Promise.all(projs.map(p => TaskService.getByProject(p.id, { includeArchived: true }))),
           Promise.all(projs.map(p => ColumnService.getByProject(p.id).catch(() => []))),
           Promise.all(projs.map(p => SuggestionService.getByProject(p.id))),
           Promise.all(projs.map(p => BugReportService.getByProject(p.id)))
         ]);
-        setTasks(tasksArr.flat());
+        const everyTask = tasksArr.flat();
+        setTasks(everyTask.filter(t => !t.archivedAt));
+        setArchivedCounts(everyTask.reduce<Record<string, number>>((acc, t) => {
+          if (t.archivedAt) acc[t.projectId] = (acc[t.projectId] || 0) + 1;
+          return acc;
+        }, {}));
         setColumns(colsArr.flat());
         setSuggestions(sugArr.flat());
         setBugs(bugArr.flat());
@@ -434,6 +440,16 @@ export const ProjectsListPage: React.FC = () => {
                       columns={columns.filter(c => c.projectId === project.id)}
                     />
                   </div>
+
+                  {(archivedCounts[project.id] || 0) > 0 && (
+                    <Link
+                      to={`/projects/${project.id}?tab=kanban&arquivadas=1`}
+                      className="inline-flex items-center gap-1 text-[11px] text-indigo-300 hover:text-indigo-200 mb-2"
+                      title="Ver atividades arquivadas deste projeto"
+                    >
+                      <Archive className="w-3 h-3" /> {archivedCounts[project.id]} arquivada{archivedCounts[project.id] > 1 ? 's' : ''}
+                    </Link>
+                  )}
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mb-3">
                     <span className="flex items-center gap-1" title={new Date(project.updatedAt || project.createdAt).toLocaleString('pt-BR')}>
