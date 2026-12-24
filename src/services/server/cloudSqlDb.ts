@@ -700,23 +700,23 @@ export async function validateIdeaPermission(
   }
 }
 
-export async function persistUser(user: { id: string; name: string; email: string; avatarUrl?: string }): Promise<void> {
+/**
+ * Garante que o dono de um registro exista (FK). Nunca altera um cadastro existente:
+ * nome, e-mail e foto só mudam pelo próprio usuário, em `syncUserToCloudSql`.
+ */
+async function ensureUserRow(id: string, name?: string): Promise<void> {
   const p = getPool();
   if (!p) return;
 
   try {
     await p.query(
-      `INSERT INTO "public"."user" (id, name, email, avatar_url, updated_at)
-       VALUES ($1, $2, $3, $4, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         name = EXCLUDED.name,
-         email = EXCLUDED.email,
-         avatar_url = COALESCE(EXCLUDED.avatar_url, "user".avatar_url),
-         updated_at = NOW()`,
-      [user.id, user.name, user.email, user.avatarUrl || null]
+      `INSERT INTO "public"."user" (id, name, email, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (id) DO NOTHING`,
+      [id, name || 'Usuário', `${id}@example.com`]
     );
   } catch (err) {
-    console.warn('[CloudSQL] persistUser error:', err);
+    console.warn('[CloudSQL] ensureUserRow error:', err);
   }
 }
 
@@ -804,11 +804,7 @@ export async function persistProject(project: Project, requestingUserId?: string
   }
 
   try {
-    await persistUser({
-      id: project.ownerId || 'demo-user-123',
-      name: project.ownerName || 'Victor Reghini',
-      email: 'contato@victorreghini.com.br'
-    });
+    await ensureUserRow(project.ownerId || 'demo-user-123', project.ownerName);
 
     await upsertProject(p, project);
   } catch (err) {
@@ -1012,11 +1008,7 @@ export async function persistTask(task: Task, requestingUserId?: string): Promis
     await ensureSchema(p);
 
     if (task.createdById) {
-      await persistUser({
-        id: task.createdById,
-        name: task.createdByName || 'Usuário',
-        email: `${task.createdById}@example.com`
-      });
+      await ensureUserRow(task.createdById, task.createdByName);
     }
 
     // 1. Ensure project exists to satisfy task_project_id_fkey
@@ -1142,11 +1134,7 @@ export async function persistIdea(idea: Idea, requestingUserId?: string): Promis
 
   try {
     if (idea.ownerId) {
-      await persistUser({
-        id: idea.ownerId,
-        name: idea.ownerName || 'Usuário',
-        email: `${idea.ownerId}@example.com`
-      });
+      await ensureUserRow(idea.ownerId, idea.ownerName);
     }
 
     await p.query(
