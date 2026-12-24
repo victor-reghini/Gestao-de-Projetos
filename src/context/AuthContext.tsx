@@ -103,15 +103,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setFirebaseUser(fbUser);
         if (fbUser) {
-          setUser({
+          const signedIn: User = {
             id: fbUser.uid,
             name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Usuário',
             email: fbUser.email || '',
             avatarUrl: fbUser.photoURL || undefined,
             createdAt: fbUser.metadata.creationTime || new Date().toISOString(),
             updatedAt: fbUser.metadata.lastSignInTime || new Date().toISOString()
-          });
+          };
+          setUser(signedIn);
           setIsDemo(false);
+          // mantém o cadastro no banco igual ao da conta (e conserta e-mails antigos sobrescritos)
+          CloudSqlService.syncUser(signedIn).catch(() => {});
         } else if (!isDemo) {
           setUser(null);
         }

@@ -93,6 +93,7 @@ Hub de desenvolvimento ágil para centralizar projetos, ideias, quadros Kanban, 
 5. **Dono vem do token**, nunca do corpo da requisição. Editar/excluir o que é de outra pessoa responde 404/403.
 6. **Textos sensíveis** (`:::sensivel … :::` e `[[sensivel: …]]`) são removidos pela API para quem não é dono/membro. Anexos e ficha técnica também só saem para dono/membros.
 7. **Moedas** nunca são somadas entre si (dashboard e registro manual).
+8. **Cadastro de usuário:** gravar projeto/atividade/ideia usa `ensureUserRow` (`ON CONFLICT DO NOTHING`); só `syncUserToCloudSql` altera nome, e-mail ou foto.
 
 ---
 

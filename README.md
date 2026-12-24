@@ -472,6 +472,8 @@ Quem chama a API é identificado **somente** por:
 | `/api/v1/integrations/*` e `/api/v1/ledger/*` (finanças) | `401` | só o próprio dono, e só com login do Firebase (token de API **não** vale) |
 | Envio de sugestão/bug | aberto a visitantes em projetos não privados (só cria; autoria e status não são escolhidos pelo remetente) | idem; a equipe do projeto também altera o status |
 
+**Cadastro de usuário:** nome, e-mail e foto só mudam pelo próprio usuário, sincronizados com o Firebase a cada login (`sync-user`). Gravar projeto, atividade ou ideia apenas cria o registro do dono quando ele não existe. Histórico em [CHANGELOG.md](CHANGELOG.md).
+
 - Os tokens de demonstração `gp_live_demo_token_123` e `gp_test_*` só funcionam **sem banco** (dev/testes); com o Neon configurado são ignorados.
 - E-mail só dá poder (superusuário) quando o Firebase o marcou como **verificado**.
 - O modo demonstração do site continua local: sem login, as gravações no servidor são recusadas e os dados ficam no navegador.
